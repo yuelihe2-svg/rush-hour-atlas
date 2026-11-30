@@ -123,42 +123,9 @@ function heat(s){
   });
   $('heat').replaceChildren(table);
 }
-// Orthographic projection of hour, weekday index, and signed net rides.
-function profile(station){
-  if(!$('profile').open)return;
-  const panel=$('ridge');
-  panel.replaceChildren();
-  const angle=Number($('angle').value)*Math.PI/180;
-  const limit=Math.max(1,...station.daily.flat().map(Math.abs));
-  const selected=Number($('day').value);
-  const project=(hour,day,value)=>{
-    const x=(hour/23-.5)*460, depth=(day/(days-1)-.5)*185;
-    return [390+x*Math.cos(angle)+depth*Math.sin(angle),
-      183+(-x*Math.sin(angle)+depth*Math.cos(angle))*.3-value/limit*88];
-  };
-  const line=(pts,style)=>svgEl('polyline',{points:pts.map(p=>p.join(',')).join(' '),fill:'none',...style},panel);
-  const label=(at,txt,dy=0)=>{svgEl('text',{x:at[0],y:at[1]+dy,'text-anchor':'middle'},panel).textContent=txt;};
-  for(const hour of [0,6,12,18,23]){
-    line([project(hour,0,0),project(hour,days-1,0)],{stroke:'#d4dfe4'});
-    label(project(hour,days-1,0),hour+':00',25);
-  }
-  for(const d of station.observed){
-    const points=station.daily[d].map((v,h)=>project(h,d,v));
-    line(points,{stroke:d===selected?'#143449':'#718d9c','stroke-width':d===selected?3:1,opacity:d===selected?1:.48});
-  }
-  // Bring the chosen date forward without hiding the other dates.
-  if(station.observed.includes(selected)){
-    line(station.daily[selected].map((v,h)=>project(h,selected,v)),{stroke:'#143449','stroke-width':3});
-    line([project(0,selected,0),project(23,selected,0)],{stroke:'#384e59','stroke-dasharray':'5 4'});
-  }
-  label(project(0,0,0),'Sep '+atlas.dates[0],-14);
-  label(project(0,days-1,0),'Sep '+atlas.dates[days-1],43);
-  $('ridge-key').textContent=station.name+' · Sep '+atlas.dates[selected]+
-    (station.observed.includes(selected)?' · Dashed line: zero for this date.':' · No station events on this date.')+
-    ' Height scale: ±'+limit+' net trips per hour for this station.';
+for(const id of ['profile-mode','match-kind','angle']){
+  $(id).addEventListener('input',()=>profile(stations[Number(select.value)]));
 }
-$('profile').ontoggle=()=>profile(stations[Number(select.value)]);
-$('angle').oninput=()=>profile(stations[Number(select.value)]);
 
 function render(){
   const s=stations[Number(select.value)];
