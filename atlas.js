@@ -1,0 +1,226 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const days = atlas.dates.length;
+const signed = n => (n > 0 ? '+' : '') + n;
+const total = a => a.reduce((x,y) => x+y,0);
+const stations = atlas.stations.map(([id,name,lat,lon,hours,observed]) => {
+  const daily = atlas.dates.map((_,i) => hours.slice(i*24,i*24+24));
+  const pairs = daily.map(h => [total(h.slice(7,10)), total(h.slice(16,19))]);
+  const mean = [0,1].map(k => total(pairs.map(p => p[k]))/days);
+  const flips = pairs.filter(([a,b]) => a*b<0).length;
+  return {id,name,lat,lon,daily,observed,mean,flips};
+}).sort((a,b) => a.name.localeCompare(b.name));
+const select = $('station');
+for(const [i,s] of stations.entries()) select.add(new Option(s.name+' · '+s.id,i));
+const rank = s => s.flips/days * Math.min(s.mean[0],-s.mean[1]);
+select.value = stations.indexOf(stations.reduce((best,s) => rank(s)>rank(best)?s:best));
+for(const [i,day] of atlas.dates.entries()) $('day').add(new Option('Sep '+day,i));
+$('day').value=atlas.dates.indexOf(2);
+  const describeMean = value => {
+    if (value === 0) return 'Equal starts and returns';
+    const magnitude = Math.abs(value);
+    const amount = magnitude < 0.1 ? 'Under 0.1' : magnitude.toFixed(1);
+    return amount + (value > 0 ? ' more rentals' : ' more returns');
+  };
+
+let highlighted=false;
+const everyDay=s=>s.flips===days && s.observed.length===days;
+let showValues = false;
+
+function dailyReading(station) {
+  const i=Number($('day').value);
+  if(!station.observed.includes(i)){
+    $('reading').textContent='Sep '+atlas.dates[i]+' · No eligible station events.';
+    return;
+  }
+  const hours=station.daily[i];
+  const am=total(hours.slice(7,10));
+  const pm=total(hours.slice(16,19));
+  const direction=n=>n===0?'balanced':Math.abs(n)+' more '+(n>0?'departures':'arrivals');
+  const result=am*pm<0?'Reversal':'No reversal';
+  $('reading').textContent='Sep '+atlas.dates[i]+' · Morning: '+direction(am)+' · Evening: '+direction(pm)+' · '+result;
+}
+function color(value,limit) {
+  const end = value<0?[0,100,155]:[188,71,18];
+  const t = Math.min(1,Math.abs(value)/limit);
+  return 'rgb('+[243,240,233].map((v,i)=>Math.round(v+(end[i]-v)*t)).join(',')+')';
+}
+function svgEl(tag,attrs,parent) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const [key,value] of Object.entries(attrs)) el.setAttribute(key,value);
+  parent.append(el);
+  return el;
+}
+const lons = stations.map(s=>s.lon), lats = stations.map(s=>s.lat);
+const cityX=(Math.min(...lons)+Math.max(...lons))/2, cityY=(Math.min(...lats)+Math.max(...lats))/2;
+const cityScale=Math.min(464/((Math.max(...lons)-Math.min(...lons))*.758),328/(Math.max(...lats)-Math.min(...lats)));
+function maps(s) {
+  const local=$('extent').selectedIndex===1, scale=local?17500:cityScale;
+  const xy=(lon,lat)=>[250+(lon-(local?s.lon:cityX))*scale*.758,180-(lat-(local?s.lat:cityY))*scale];
+  for(const [k,id] of ['am','pm'].entries()){
+    const panel=$(id);
+    panel.replaceChildren();
+    for(const ring of atlas.land) svgEl('path',{d:'M'+ring.map(p=>xy(...p).map(v=>v.toFixed(1)).join(',')).join('L')+'Z',fill:'#fafbfa',stroke:'#bdcbd1','stroke-width':.7},panel);
+    const ordered=stations.map((st,i)=>[st,i]).sort(([a],[b])=>(highlighted && Number(everyDay(a))-Number(everyDay(b))) || Math.abs(a.mean[k])-Math.abs(b.mean[k]));
+    for(const [st,i] of ordered){
+      const [cx,cy]=xy(st.lon,st.lat);
+      if(cx<0||cx>500||cy<0||cy>360) continue;
+      const focus=highlighted && everyDay(st);
+      const r=local?5:(focus?3.8:2.4);
+      const balance=st.mean[k];
+      const style={fill:color(balance,30),stroke:'#475f70','stroke-width':.4,'data-point':st.id,'data-focus':focus,opacity:highlighted && !focus ? 0.13 : 1};
+      let point;
+      if(balance>0){
+        point=svgEl('path',{...style,d:'M'+cx+','+(cy-r)+'l'+r+','+(2*r)+'h'+(-2*r)+'Z'},panel);
+      }else if(balance<0){
+        point=svgEl('circle',{...style,cx,cy,r},panel);
+      }else{
+        point=svgEl('rect',{...style,x:cx-r,y:cy-r,width:2*r,height:2*r},panel);
+      }
+      svgEl('title',{},point).textContent=st.name+' · '+signed(st.mean[k].toFixed(1));
+      point.onclick=()=>{select.value=i; render();};
+    }
+    if(!local){
+      for(const [name,lon,lat] of [['Manhattan',-73.977,40.793],['Brooklyn',-73.964,40.658],['Queens',-73.886,40.741],['Bronx',-73.891,40.851]]){
+        const [x,y]=xy(lon,lat);
+        svgEl('text',{x,y,class:'borough','text-anchor':'middle'},panel).textContent=name;
+      }
+    }
+    const [cx,cy]=xy(s.lon,s.lat);
+    svgEl('circle',{cx,cy,r:8,fill:'none',stroke:'#192c40','stroke-width':2,'pointer-events':'none'},panel);
+  }
+}
+function heat(s){
+  const table=document.createElement('table');
+  table.createCaption().textContent='Local hour · blue ≤ −10 / pale 0 / orange ≥ +10 trips. Gray = no station events that day.';
+  const head=table.createTHead();
+  const groups=head.insertRow();
+  for(const [count,label] of [[8,''],[3,'Morning rush'],[6,''],[3,'Evening rush'],[5,'']]){
+    const th=document.createElement('th');th.colSpan=count;th.textContent=label;
+    if(label)th.className='rush';
+    groups.append(th);
+  }
+  const header=head.insertRow();
+  for(const val of ['Sep',...Array.from({length:24},(_,i)=>i)]) header.appendChild(document.createElement('th')).textContent=val;
+  const body=table.createTBody();
+  s.daily.forEach((hours,i)=>{
+    const row=body.insertRow();
+    if(i===Number($('day').value)) row.className='chosen';
+    row.appendChild(document.createElement('th')).textContent=atlas.dates[i];
+    for(const [h,n] of hours.entries()){
+      const cell=row.insertCell(), active=s.observed.includes(i);
+      const label=active?signed(n):'—';
+      cell.title='Sep '+atlas.dates[i]+', '+h+':00 · '+label;
+      cell.setAttribute('aria-label',cell.title);
+      cell.style.background=active?color(n,10):'#cbd1d4';
+      // Pick the higher-contrast text color for the actual cell background.
+      const rgb=cell.style.backgroundColor.match(/[0-9]+/g).map(v=>Number(v)/255);
+      const linear=rgb.map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+      const luminance=0.2126*linear[0]+0.7152*linear[1]+0.0722*linear[2];
+      cell.style.color=luminance>0.179?'black':'white';
+      if(showValues) cell.textContent=label;
+    }
+  });
+  $('heat').replaceChildren(table);
+}
+// Orthographic projection of hour, weekday index, and signed net rides.
+function profile(station){
+  if(!$('profile').open)return;
+  const panel=$('ridge');
+  panel.replaceChildren();
+  const angle=Number($('angle').value)*Math.PI/180;
+  const limit=Math.max(1,...station.daily.flat().map(Math.abs));
+  const selected=Number($('day').value);
+  const project=(hour,day,value)=>{
+    const x=(hour/23-.5)*460, depth=(day/(days-1)-.5)*185;
+    return [390+x*Math.cos(angle)+depth*Math.sin(angle),
+      183+(-x*Math.sin(angle)+depth*Math.cos(angle))*.3-value/limit*88];
+  };
+  const line=(pts,style)=>svgEl('polyline',{points:pts.map(p=>p.join(',')).join(' '),fill:'none',...style},panel);
+  const label=(at,txt,dy=0)=>{svgEl('text',{x:at[0],y:at[1]+dy,'text-anchor':'middle'},panel).textContent=txt;};
+  for(const hour of [0,6,12,18,23]){
+    line([project(hour,0,0),project(hour,days-1,0)],{stroke:'#d4dfe4'});
+    label(project(hour,days-1,0),hour+':00',25);
+  }
+  for(const d of station.observed){
+    const points=station.daily[d].map((v,h)=>project(h,d,v));
+    line(points,{stroke:d===selected?'#143449':'#718d9c','stroke-width':d===selected?3:1,opacity:d===selected?1:.48});
+  }
+  // Bring the chosen date forward without hiding the other dates.
+  if(station.observed.includes(selected)){
+    line(station.daily[selected].map((v,h)=>project(h,selected,v)),{stroke:'#143449','stroke-width':3});
+    line([project(0,selected,0),project(23,selected,0)],{stroke:'#384e59','stroke-dasharray':'5 4'});
+  }
+  label(project(0,0,0),'Sep '+atlas.dates[0],-14);
+  label(project(0,days-1,0),'Sep '+atlas.dates[days-1],43);
+  $('ridge-key').textContent=station.name+' · Sep '+atlas.dates[selected]+
+    (station.observed.includes(selected)?' · Dashed line: zero for this date.':' · No station events on this date.')+
+    ' Height scale: ±'+limit+' net trips per hour for this station.';
+}
+$('profile').ontoggle=()=>profile(stations[Number(select.value)]);
+$('angle').oninput=()=>profile(stations[Number(select.value)]);
+
+function render(){
+  const s=stations[Number(select.value)];
+  $('name').textContent=s.name;
+  $('selection').textContent=s.name+'  |  Morning: '+describeMean(s.mean[0])+' · Evening: '+describeMean(s.mean[1])+' per weekday.'+(highlighted?' Highlighting 78 all-month reversals.':'');
+  const metrics = [
+    [describeMean(s.mean[0]), 'Morning average per weekday'],
+    [describeMean(s.mean[1]), 'Evening average per weekday'],
+    [s.flips+' / '+s.observed.length, 'Observed weekdays with reversal'],
+    [Math.round(100*s.flips/s.observed.length)+'%', 'Reversal rate']
+  ];
+  $('stats').innerHTML=metrics.map(([v,label])=>'<div><b>'+v+'</b><small>'+label+'</small></div>').join('');
+  maps(s); heat(s); dailyReading(s); profile(s);
+  const near=stations.map((other,i)=>({i,other,d:111.2*Math.hypot(other.lat-s.lat,(other.lon-s.lon)*Math.cos(s.lat*Math.PI/180))})).filter(v=>v.other!==s&&v.d<=1).sort((a,b)=>a.d-b.d).slice(0,5);
+  $('near-reference').textContent = s.name+' reversed on '+s.flips+' of '+s.observed.length+' observed weekdays. Compare the nearest stations below.';
+  $('near').replaceChildren();
+  for(const {i,other,d} of near){
+    const item=document.createElement('li'), btn=document.createElement('button');
+    btn.textContent=other.name;
+    btn.onclick=()=>{select.value=i;render();};
+    item.append(btn,' · '+Math.round(d*1000)+' m · AM '+signed(other.mean[0].toFixed(1))+' / PM '+signed(other.mean[1].toFixed(1)));
+    item.append(' · Reversed on '+other.flips+' of '+other.observed.length+' observed weekdays');
+    $('near').append(item);
+  }
+  if(!near.length) $('near').textContent='No other mapped station within 1 km.';
+}
+$('scope').textContent=atlas.rows.toLocaleString()+' source trips across six NYC files; '+stations.length.toLocaleString()+' mapped station IDs. Each endpoint needs a station ID, name, coordinates and an in-month weekday timestamp. Station positions use the first retained coordinates for each ID.';
+for(const button of document.querySelectorAll('[data-case]')){
+  button.onclick=()=>{
+    select.value=stations.findIndex(s=>s.id===button.dataset.case);
+    render();
+  };
+}
+$('day').onchange=()=>{
+  const station=stations[Number(select.value)];
+  heat(station);
+  dailyReading(station); profile(station);
+};
+$('cohort').onclick=()=>{
+  highlighted=!highlighted;
+  if(highlighted) $('extent').selectedIndex=0;
+  $('cohort').setAttribute('aria-pressed',highlighted);
+  $('cohort').textContent=highlighted?'Show all stations':'Show the 78 stations';
+  render();
+};
+$('query').oninput=()=>{
+  const query=$('query').value.trim().toLowerCase();
+  const list=$('matches');list.replaceChildren();
+  if(!query)return;
+  const matches=stations.filter(st=>st.name.toLowerCase().includes(query)||st.id.includes(query)).slice(0,8);
+  for(const st of matches){
+    const btn=document.createElement('button');btn.textContent=st.name+' · '+st.id;
+    btn.onclick=()=>{select.value=stations.indexOf(st);list.replaceChildren();$('query').value='';select.focus();render();};
+    list.append(btn);
+  }
+  if(!matches.length)list.textContent='No matching stations.';
+};
+$('query').onkeydown=e=>{
+  if(e.key==='Enter')$('matches').querySelector('button')?.click();
+  if(e.key==='Escape'){$('query').value='';$('matches').replaceChildren();}
+};
+select.onchange=render;
+$('extent').onchange=render;
+$('values').onclick=()=>{showValues=!showValues;$('values').textContent=showValues?'Hide values':'Show values';$('values').setAttribute('aria-pressed',showValues);heat(stations[+select.value]);};
+render();

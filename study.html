@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rush Hour Atlas · 体验测试</title>
+<style>*{box-sizing:border-box}body{max-width:760px;margin:auto;padding:32px 20px 60px;color:#173649;font:17px/1.65 system-ui,sans-serif}h1,h2{line-height:1.22}button,a,select,textarea{font:inherit}button,a.action{padding:8px 14px;border-radius:5px;cursor:pointer}button{border:1px solid #536b76;background:white;color:#133448}button:disabled{opacity:.5}a.action{background:#164862;color:white;text-decoration:none;display:inline-block}section{border-top:2px solid #d3e1e8;padding:18px 0}textarea{width:100%;min-height:75px;padding:8px}label{display:block;margin:10px 0}small{color:#485d65}output{display:block}</style>
+<h1>Rush Hour Atlas 体验测试</h1><p>约 8–10 分钟。我们想知道第一次使用的人能否看懂纽约共享单车的流向。我们评估的是页面设计。答错、找不到和中途退出都可以。中英文回答均可。</p>
+<p>请用电脑浏览器保留此页，在另一个标签页探索作品。每题点击“开始”后显示任务，回到此页填写并点击“完成”锁定。每题约两分钟，卡住时可以提前结束。请独立完成。</p>
+<p>计时包含寻找和输入答案的时间。答案只存在本次打开的页面里，刷新会清空。最后由你决定是否把导出的文件发给邀请人。请勿填写姓名、邮箱等身份信息。你同意后，对方可在课程报告中汇总结果或匿名引用反馈。</p>
+<label><input id="ok" type="checkbox"> 我自愿参加，并同意上述使用方式。</label>
+<div id="start"><button id="begin" disabled>开始体验</button></div>
+<main hidden><a class="action" href="index.html" target="_blank" rel="noopener">在新标签页打开地图 ↗</a><p>先用约 30 秒熟悉页面，然后开始第一题。</p><div id="tasks"></div>
+<section id="finish" hidden><h2>最后两个问题</h2><label>整体上，你觉得完成这些任务有多容易？ <select id="ease"><option value="">请选择</option><option>1 非常困难</option><option>2 比较困难</option><option>3 一般</option><option>4 比较容易</option><option>5 非常容易</option></select></label>
+<label>哪个位置最让你犹豫？希望怎样改？（选填）<textarea id="feedback"></textarea></label><button id="save">下载匿名回答</button><output id="status" role="status"></output></section></main>
+<script>
+const $=id=>document.getElementById(id);
+const prompts=['在 W 43 St & 10 Ave，整个 9 月的工作日早高峰，平均是借出的车更多，还是归还的车更多？平均相差几辆？','在 9 Ave & W 33 St，比较 9 月 2 日和 9 月 12 日。哪一天早晚没有发生流向反转？写出那天早、晚各多借出或多归还了几辆。','回到 W 43 St & 10 Ave。在 1 公里范围内，找出离它最近的另一个站点。两站相距多远？最近邻站出现反转的工作日比原站少几天？'];
+const results=[];
+$('ok').onchange=()=>$('begin').disabled=!$('ok').checked;
+$('begin').onclick=()=>{document.querySelector('main').hidden=false;$('start').hidden=true;$('ok').disabled=true;next()};
+function next(){
+ const i=results.length;if(i===prompts.length){$('finish').hidden=false;return}
+ const section=document.createElement('section');$('tasks').append(section);
+ section.innerHTML='<h2>任务 '+(i+1)+' / 3</h2><button>开始本题</button>';
+ section.querySelector('button').onclick=()=>{
+ const started=performance.now();
+ section.innerHTML='<h2>任务 '+(i+1)+' / 3</h2><p>'+prompts[i]+'</p><label>你的回答<textarea></textarea></label><label>完成情况 <select><option value="independent">独立完成</option><option value="assisted">接受了提示</option><option value="abandoned">没有完成</option></select></label><button>完成本题</button><output role="status"></output>';
+ section.querySelector('button').onclick=()=>{
+ const answer=section.querySelector('textarea').value.trim(), state=section.querySelector('select').value;
+ if(!answer&&state!=='abandoned'){section.querySelector('output').textContent='请填写回答，或选择“没有完成”。';return}
+ results.push({task:i+1,prompt:prompts[i],answer,state,seconds:Math.round((performance.now()-started)/1000)});
+ section.querySelectorAll('button,textarea,select').forEach(el=>el.disabled=true);section.querySelector('output').textContent='回答已锁定。';next();};
+ };}
+const responseId=Array.from(crypto.getRandomValues(new Uint8Array(5)),v=>v.toString(16).padStart(2,'0')).join('');
+$('save').onclick=()=>{
+ if(!$('ease').value){$('status').textContent='请先选择难易程度。';return}
+ const data={study:'Rush Hour Atlas v1',responseId,results,ease:$('ease').value,feedback:$('feedback').value.trim()};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='atlas-response-'+responseId+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);$('status').textContent='已请求下载。请把 JSON 文件私发给邀请人。谢谢！';};
+</script></html>
+
