@@ -57,18 +57,47 @@ const cityScale=Math.min(464/((Math.max(...lons)-Math.min(...lons))*.758),328/(M
 function maps(s) {
   const local=$('extent').selectedIndex===1, scale=local?17500:cityScale;
   const xy=(lon,lat)=>[250+(lon-(local?s.lon:cityX))*scale*.758,180-(lat-(local?s.lat:cityY))*scale];
-  for(const [k,id] of ['am','pm'].entries()){
+  const single=$('map-mode').value==='largest';
+  $('overview').hidden=!single;
+  document.querySelector('.maps').hidden=single;
+  const peak=(st,k)=>k===2 ? Number(Math.abs(st.mean[1])>Math.abs(st.mean[0])) : k;
+  const strength=st=>Math.max(...st.mean.map(Math.abs));
+  const maxGap=Math.max(...stations.map(strength));
+  $('map-scale').textContent=single?'One marker per station. The larger absolute morning or evening mean determines its sign and shade (ties use morning). Darkest shade: '+maxGap.toFixed(1)+' net trips.':'Both maps show a weekday average. Darkest colors mean −30 or below and +30 or above.';
+  if(single){
+    $('volume-name').textContent=s.name;
+    const amounts=atlas.peakTotals[s.id].map(n=>n/days);
+    $('volume-bars').replaceChildren();
+    ['AM departures','AM arrivals','PM departures','PM arrivals'].forEach((label,i)=>{
+      const row=document.createElement('div');row.className='vrow';
+      const bar=document.createElement('i');bar.style.width=(100*amounts[i]/(Math.max(...amounts)||1))+'%';
+      const n=document.createElement('strong');n.textContent=amounts[i].toFixed(1);
+      row.append(label,bar,n);$('volume-bars').append(row);
+    });
+    $('leaders-title').textContent=highlighted?'Largest gaps among the 78':'Largest gaps citywide';
+    $('leaders').replaceChildren();
+    const leaders=stations.filter(st=>!highlighted||everyDay(st)).sort((a,b)=>strength(b)-strength(a)).slice(0,4);
+    for(const st of leaders){
+      const k=peak(st,2),btn=document.createElement('button');
+      btn.textContent=st.name+' · '+(k?'PM ':'AM ')+signed(st.mean[k].toFixed(1));
+      btn.onclick=()=>{select.value=stations.indexOf(st);render()};
+      $('leaders').append(btn);
+    }
+  }
+  const panels=single?[[2,'strong']]:[[0,'am'],[1,'pm']];
+  for(const [k,id] of panels){
     const panel=$(id);
     panel.replaceChildren();
     for(const ring of atlas.land) svgEl('path',{d:'M'+ring.map(p=>xy(...p).map(v=>v.toFixed(1)).join(',')).join('L')+'Z',fill:'#fafbfa',stroke:'#bdcbd1','stroke-width':.7},panel);
-    const ordered=stations.map((st,i)=>[st,i]).sort(([a],[b])=>(highlighted && Number(everyDay(a))-Number(everyDay(b))) || Math.abs(a.mean[k])-Math.abs(b.mean[k]));
+    const ordered=stations.map((st,i)=>[st,i]).sort(([a],[b])=>(highlighted && Number(everyDay(a))-Number(everyDay(b))) || Math.abs(a.mean[peak(a,k)])-Math.abs(b.mean[peak(b,k)]));
     for(const [st,i] of ordered){
       const [cx,cy]=xy(st.lon,st.lat);
       if(cx<0||cx>500||cy<0||cy>360) continue;
       const focus=highlighted && everyDay(st);
       const r=local?5:(focus?3.8:2.4);
-      const balance=st.mean[k];
-      const style={fill:color(balance,30),stroke:'#475f70','stroke-width':.4,'data-point':st.id,'data-focus':focus,opacity:highlighted && !focus ? 0.13 : 1};
+      const period=peak(st,k);
+      const balance=st.mean[period];
+      const style={fill:color(balance,single?maxGap:30),stroke:'#475f70','stroke-width':.4,'data-point':st.id,'data-focus':focus,opacity:highlighted && !focus ? 0.13 : 1};
       let point;
       if(balance>0){
         point=svgEl('path',{...style,d:'M'+cx+','+(cy-r)+'l'+r+','+(2*r)+'h'+(-2*r)+'Z'},panel);
@@ -77,7 +106,7 @@ function maps(s) {
       }else{
         point=svgEl('rect',{...style,x:cx-r,y:cy-r,width:2*r,height:2*r},panel);
       }
-      svgEl('title',{},point).textContent=st.name+' · '+signed(st.mean[k].toFixed(1));
+      svgEl('title',{},point).textContent=st.name+' · '+(period?'Evening ':'Morning ')+signed(balance.toFixed(1));
       point.onclick=()=>{select.value=i; render();};
     }
     if(!local){
@@ -187,6 +216,7 @@ $('query').onkeydown=e=>{
   if(e.key==='Enter')$('matches').querySelector('button')?.click();
   if(e.key==='Escape'){$('query').value='';$('matches').replaceChildren();}
 };
+$('map-mode').onchange=render;
 select.onchange=render;
 $('extent').onchange=render;
 $('values').onclick=()=>{showValues=!showValues;$('values').textContent=showValues?'Hide values':'Show values';$('values').setAttribute('aria-pressed',showValues);heat(stations[+select.value]);};
