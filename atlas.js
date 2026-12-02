@@ -197,7 +197,7 @@ $('cohort').onclick=()=>{
   highlighted=!highlighted;
   if(highlighted) $('extent').selectedIndex=0;
   $('cohort').setAttribute('aria-pressed',highlighted);
-  $('cohort').textContent=highlighted?'Show all stations':'Show the 78 stations';
+  $('cohort').textContent=highlighted?'Clear highlight':'Highlight 78 stations';
   render();
 };
 $('query').oninput=()=>{
@@ -207,7 +207,7 @@ $('query').oninput=()=>{
   const matches=stations.filter(st=>st.name.toLowerCase().includes(query)||st.id.includes(query)).slice(0,8);
   for(const st of matches){
     const btn=document.createElement('button');btn.textContent=st.name+' · '+st.id;
-    btn.onclick=()=>{select.value=stations.indexOf(st);list.replaceChildren();$('query').value='';select.focus();render();};
+    btn.onclick=()=>{select.value=stations.indexOf(st);list.replaceChildren();$('query').value='';$('query').focus();render();};
     list.append(btn);
   }
   if(!matches.length)list.textContent='No matching stations.';
