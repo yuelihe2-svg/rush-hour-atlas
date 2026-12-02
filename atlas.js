@@ -63,7 +63,7 @@ function maps(s) {
   const peak=(st,k)=>k===2 ? Number(Math.abs(st.mean[1])>Math.abs(st.mean[0])) : k;
   const strength=st=>Math.max(...st.mean.map(Math.abs));
   const maxGap=Math.max(...stations.map(strength));
-  $('map-scale').textContent=single?'One marker per station. The larger absolute morning or evening mean determines its sign and shade (ties use morning). Darkest shade: '+maxGap.toFixed(1)+' net trips.':'Both maps show a weekday average. Darkest colors mean −30 or below and +30 or above.';
+  $('map-scale').textContent=single?'Color scale: −'+maxGap.toFixed(1)+' to +'+maxGap.toFixed(1)+'.':'Color scale: −30 to +30; darker shades stop at these limits.';
   if(single){
     $('volume-name').textContent=s.name;
     const amounts=atlas.peakTotals[s.id].map(n=>n/days);
@@ -159,7 +159,7 @@ for(const id of ['profile-mode','match-kind','angle']){
 function render(){
   const s=stations[Number(select.value)];
   $('name').textContent=s.name;
-  $('selection').textContent=s.name+'  |  Morning: '+describeMean(s.mean[0])+' · Evening: '+describeMean(s.mean[1])+' per weekday.'+(highlighted?' Highlighting 78 all-month reversals.':'');
+  $('selection').textContent=s.name+' · Weekday average: AM '+describeMean(s.mean[0])+' / PM '+describeMean(s.mean[1]);
   const metrics = [
     [describeMean(s.mean[0]), 'Morning average per weekday'],
     [describeMean(s.mean[1]), 'Evening average per weekday'],
