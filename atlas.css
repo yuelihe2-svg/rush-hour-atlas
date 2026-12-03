@@ -72,3 +72,8 @@ header{margin-bottom:8px}
 
 .zoom-heading{display:flex;align-items:center;justify-content:space-between;gap:4px}
 #reset-zoom{padding:0 3px;background:transparent;border:0;color:var(--accent);font-size:13px;text-decoration:underline}
+
+.map svg{touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+.map svg.dragging,.map svg.dragging [data-point]{cursor:grabbing}
+.touch-hint{display:none}
+@media(pointer:coarse){.touch-hint{display:inline}.gesture-hint{display:none}}

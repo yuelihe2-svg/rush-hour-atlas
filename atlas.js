@@ -57,15 +57,54 @@ function svgEl(tag,attrs,parent) {
 const lons = stations.map(s=>s.lon), lats = stations.map(s=>s.lat);
 const cityX=(Math.min(...lons)+Math.max(...lons))/2, cityY=(Math.min(...lats)+Math.max(...lats))/2;
 const cityScale=Math.min(464/((Math.max(...lons)-Math.min(...lons))*.758),328/(Math.max(...lats)-Math.min(...lats)));
-function maps(s) {
-  const level=$('extent').selectedIndex;
-  const local=level>0;
-  const radiusView=level===$('extent').options.length-1;
-  const scale=radiusView ? 111.2*147 : cityScale*2**level;
-  $('reset-zoom').hidden=!local;
-  $('zoom-out').disabled=!local;
-  $('zoom-in').disabled=radiusView;
-  const xy=(lon,lat)=>[250+(lon-(local?s.lon:cityX))*scale*.758,180-(lat-(local?s.lat:cityY))*scale];
+const cityCamera={lon:cityX,lat:cityY,scale:cityScale};
+const radiusScale=111.2*147;
+const maxScale=Math.max(radiusScale*2,cityScale*32);
+const minLon=Math.min(...lons),maxLon=Math.max(...lons),minLat=Math.min(...lats),maxLat=Math.max(...lats);
+const clamp=(n,low,high)=>Math.max(low,Math.min(high,n));
+let camera={...cityCamera}, paintedCamera={...cityCamera};
+let radiusView=false, mappedStation=null, settleTimer=0, previewFrame=0;
+
+function setPreset(level){
+  const station=stations[Number(select.value)];
+  radiusView=level===4;
+  camera=level===0?{...cityCamera}:{lon:station.lon,lat:station.lat,scale:radiusView?radiusScale:cityScale*2**level};
+  $('extent').selectedIndex=level;
+}
+
+function zoomControls(){
+  if($('extent').value==='custom'){
+    const zoom=(camera.scale/cityScale).toFixed(1).replace(/\.0$/,'');
+    $('extent').selectedOptions[0].textContent=zoom+'× view';
+  }
+  $('reset-zoom').hidden=$('extent').selectedIndex===0;
+  $('zoom-out').disabled=camera.scale<=cityScale;
+  $('zoom-in').disabled=camera.scale>=maxScale;
+}
+
+function drawDistance(group){
+  const pixelsPerKm=camera.scale*.758/(111.2*Math.cos(camera.lat*Math.PI/180));
+  const distance=[10,5,2,1,.5,.2,.1,.05].find(km=>km*pixelsPerKm<=83) ?? .05;
+  const length=distance*pixelsPerKm;
+  group.replaceChildren();
+  svgEl('rect',{x:6,y:335,width:Math.max(54,length+12),height:23,rx:3,fill:'white',opacity:.94},group);
+  svgEl('path',{d:'M12 348v5h'+length+'v-5',stroke:'#17374b','stroke-width':1.6,fill:'none'},group);
+  svgEl('text',{x:12,y:346,class:'scale-distance'},group).textContent=distance>=1?distance+' km':distance*1000+' m';
+}
+
+function maps(s){
+  clearTimeout(settleTimer);
+  cancelAnimationFrame(previewFrame);
+  previewFrame=0;
+  if(mappedStation!==s.id && $('extent').selectedIndex!==0){
+    camera.lon=s.lon;
+    camera.lat=s.lat;
+  }
+  mappedStation=s.id;
+  paintedCamera={...camera};
+  const scale=camera.scale, local=scale>cityScale*1.2;
+  const xy=(lon,lat)=>[250+(lon-camera.lon)*scale*.758,180-(lat-camera.lat)*scale];
+  zoomControls();
   const single=$('map-mode').value==='largest';
   $('overview').hidden=!single;
   document.querySelector('.maps').hidden=single;
@@ -96,17 +135,18 @@ function maps(s) {
   for(const [k,id] of panels){
     const panel=$(id);
     panel.replaceChildren();
-    for(const ring of atlas.land) svgEl('path',{d:'M'+ring.map(p=>xy(...p).map(v=>v.toFixed(1)).join(',')).join('L')+'Z',fill:'#fafbfa',stroke:'#bdcbd1','stroke-width':.7},panel);
+    const layer=svgEl('g',{class:'geo-layer'},panel);
+    for(const ring of atlas.land) svgEl('path',{d:'M'+ring.map(p=>xy(...p).map(v=>v.toFixed(1)).join(',')).join('L')+'Z',fill:'#fafbfa',stroke:'#bdcbd1','stroke-width':.7},layer);
     const [cx,cy]=xy(s.lon,s.lat);
-    const pixelsPerKm=scale*.758/(111.2*Math.cos((local?s.lat:cityY)*Math.PI/180));
+    const pixelsPerKm=scale*.758/(111.2*Math.cos(s.lat*Math.PI/180));
     if(radiusView){
       // Match the local straight-line distance calculation in the nearby table.
-      svgEl('ellipse',{cx,cy,rx:pixelsPerKm,ry:scale/111.2,fill:'none',stroke:'#384f60','stroke-width':1.8,'stroke-dasharray':'6 4','pointer-events':'none'},panel);
+      svgEl('ellipse',{cx,cy,rx:pixelsPerKm,ry:scale/111.2,fill:'none',stroke:'#384f60','stroke-width':1.8,'stroke-dasharray':'6 4','pointer-events':'none'},layer);
     }
     const ordered=stations.map((st,i)=>[st,i]).sort(([a],[b])=>(highlighted && Number(everyDay(a))-Number(everyDay(b))) || Math.abs(a.mean[peak(a,k)])-Math.abs(b.mean[peak(b,k)]));
     for(const [st,i] of ordered){
       const [cx,cy]=xy(st.lon,st.lat);
-      if(cx<0||cx>500||cy<0||cy>360) continue;
+
       const focus=highlighted && everyDay(st);
       const r=local?5:(focus?3.8:2.4);
       const period=peak(st,k);
@@ -114,28 +154,28 @@ function maps(s) {
       const style={fill:color(balance,single?maxGap:30),stroke:focus?'#213f50':'#475f70','stroke-width':focus ? 0.9 : 0.4,'data-point':st.id,'data-focus':focus,opacity:highlighted && !focus ? 0.13 : 1};
       let point;
       if(balance>0){
-        point=svgEl('path',{...style,d:'M'+cx+','+(cy-r)+'l'+r+','+(2*r)+'h'+(-2*r)+'Z'},panel);
+        point=svgEl('path',{...style,d:'M'+cx+','+(cy-r)+'l'+r+','+(2*r)+'h'+(-2*r)+'Z'},layer);
       }else if(balance<0){
-        point=svgEl('circle',{...style,cx,cy,r},panel);
+        point=svgEl('circle',{...style,cx,cy,r},layer);
       }else{
-        point=svgEl('rect',{...style,x:cx-r,y:cy-r,width:2*r,height:2*r},panel);
+        point=svgEl('rect',{...style,x:cx-r,y:cy-r,width:2*r,height:2*r},layer);
       }
       svgEl('title',{},point).textContent=st.name+' · '+(period?'Evening: ':'Morning: ')+describeMean(balance);
-      point.onclick=()=>{select.value=i; render();};
+      point.onclick=()=>{select.value=i; if(!radiusView) mappedStation=st.id; render();};
     }
     if(!local){
       for(const [name,lon,lat] of [['Manhattan',-73.977,40.793],['Brooklyn',-73.964,40.658],['Queens',-73.886,40.741],['Bronx',-73.891,40.851]]){
         const [x,y]=xy(lon,lat);
-        svgEl('text',{x,y,class:'borough','text-anchor':'middle'},panel).textContent=name;
+        svgEl('text',{x,y,class:'borough','text-anchor':'middle'},layer).textContent=name;
       }
     }
     // A fixed-size locator marks one station. Only the dashed boundary encodes a radius.
-    const overlay=svgEl('g',{'pointer-events':'none',class:'map-annotation'},panel);
+    const overlay=svgEl('g',{'pointer-events':'none',class:'map-annotation'},layer);
     svgEl('circle',{cx,cy,r:8,fill:'none',stroke:'#172e40','stroke-width':2},overlay);
     const label=svgEl('text',{class:'station-label'},overlay);
     label.textContent=s.name;
     const w=Math.min(470,Math.ceil(label.getComputedTextLength())+12);
-    const x=Math.max(4,Math.min(cx+17,496-w)), y=cy>42?cy-30:cy+20;
+    const x=cx>=0 && cx<=500 ? Math.max(4,Math.min(cx+17,496-w)) : cx+17, y=cy>42?cy-30:cy+20;
     svgEl('path',{d:'M'+cx+' '+(cy+(cy>42?-8:8))+' L'+(x+5)+' '+(y+8),fill:'none',stroke:'#172e40','stroke-width':1.5},overlay);
     svgEl('rect',{x,y,width:w,height:18,rx:3,fill:'#fff',stroke:'#526b79'},overlay);
     label.setAttribute('x',x+6);label.setAttribute('y',y+13);
@@ -144,13 +184,114 @@ function maps(s) {
       const caption=svgEl('text',{x:cx,y:cy-scale/111.2-5,'text-anchor':'middle',class:'radius-label'},overlay);
       caption.textContent='1 km radius';
     }
-    const distance=[10,5,2,1,.5,.2,.1].find(km=>km*pixelsPerKm<=83) ?? .1;
-    const length=distance*pixelsPerKm;
-    svgEl('rect',{x:6,y:335,width:Math.max(54,length+12),height:23,rx:3,fill:'white',opacity:.94},overlay);
-    svgEl('path',{d:'M12 348v5h'+length+'v-5',stroke:'#17374b','stroke-width':1.6,fill:'none'},overlay);
-    svgEl('text',{x:12,y:346,class:'scale-distance'},overlay).textContent=distance>=1?distance+' km':distance*1000+' m';
+    drawDistance(svgEl('g',{class:'map-annotation scale-overlay','pointer-events':'none'},panel));
   }
 }
+// Keep the geographic point under the old anchor under the new one.
+// Coordinates are in the shared 500 × 360 map, including on a resized SVG.
+function moveCamera(from,to,factor){
+  const scale=clamp(camera.scale*factor,cityScale,maxScale);
+  const lon=camera.lon+(from.x-250)/(camera.scale*.758)-(to.x-250)/(scale*.758);
+  const lat=camera.lat-(from.y-180)/camera.scale+(to.y-180)/scale;
+  camera={scale,lon:clamp(lon,minLon,maxLon),lat:clamp(lat,minLat,maxLat)};
+  $('extent').value='custom';
+  clearTimeout(settleTimer);
+  if(!previewFrame) previewFrame=requestAnimationFrame(previewCamera);
+}
+
+// Transform the existing geography during the gesture. Repaint once at rest
+// so station symbols, labels and line widths return to their reading sizes.
+function previewCamera(){
+  previewFrame=0;
+  const ratio=camera.scale/paintedCamera.scale;
+  const dx=250*(1-ratio)+(paintedCamera.lon-camera.lon)*camera.scale*.758;
+  const dy=180*(1-ratio)+(camera.lat-paintedCamera.lat)*camera.scale;
+  for(const layer of document.querySelectorAll('.geo-layer')){
+    const panel=layer.ownerSVGElement;
+    if(!panel.getClientRects().length) continue;
+    layer.setAttribute('transform','matrix('+[ratio,0,0,ratio,dx,dy].join(' ')+')');
+    drawDistance(panel.querySelector('.scale-overlay'));
+  }
+  zoomControls();
+}
+function finishCamera(){
+  clearTimeout(settleTimer);
+  settleTimer=setTimeout(()=>maps(stations[Number(select.value)]),140);
+}
+function enableMapGestures(panel){
+  const position=(x,y)=>new DOMPoint(x,y).matrixTransform(panel.getScreenCTM().inverse());
+  let mouse=null,dragging=false,pinch=null,ignoreClick=false;
+  panel.addEventListener('wheel',event=>{
+    event.preventDefault();
+    const unit=event.deltaMode===1?16:event.deltaMode===2?panel.clientHeight:1;
+    const factor=Math.exp(-clamp(event.deltaY*unit,-400,400)*.0025);
+    const anchor=position(event.clientX,event.clientY);
+    moveCamera(anchor,anchor,factor);
+    finishCamera();
+  },{passive:false});
+  panel.addEventListener('pointerdown',event=>{
+    if(event.pointerType==='touch' || event.button!==0) return;
+    mouse={x:event.clientX,y:event.clientY,id:event.pointerId};
+    dragging=false;
+    ignoreClick=false;
+  });
+  panel.addEventListener('pointermove',event=>{
+    if(!mouse || mouse.id!==event.pointerId) return;
+    if(!(event.buttons&1)){endDrag();return;}
+    if(!dragging && Math.hypot(event.clientX-mouse.x,event.clientY-mouse.y)<4) return;
+    if(!dragging){
+      panel.setPointerCapture(event.pointerId);
+      panel.classList.add('dragging');
+      dragging=true;
+      ignoreClick=true;
+    }
+    moveCamera(position(mouse.x,mouse.y),position(event.clientX,event.clientY),1);
+    mouse.x=event.clientX;
+    mouse.y=event.clientY;
+  });
+  function endDrag(){
+    mouse=null;
+    if(!dragging) return;
+    dragging=false;
+    panel.classList.remove('dragging');
+    finishCamera();
+  }
+  for(const type of ['pointerup','pointercancel','lostpointercapture']){
+    panel.addEventListener(type,event=>{if(mouse?.id===event.pointerId) endDrag();});
+  }
+  panel.addEventListener('click',event=>{
+    if(ignoreClick){event.preventDefault();event.stopImmediatePropagation();}
+  },true);
+  const touchPair=touches=>{
+    const [a,b]=touches;
+    return {mid:position((a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2),
+      distance:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))};
+  };
+  panel.addEventListener('touchstart',event=>{
+    if(event.touches.length===1){ignoreClick=false;return;}
+    if(event.touches.length===2){
+      if(event.cancelable) event.preventDefault();
+      pinch=touchPair(event.touches);
+      ignoreClick=true;
+    }
+  },{passive:false});
+  panel.addEventListener('touchmove',event=>{
+    if(!pinch || event.touches.length!==2) return;
+    if(event.cancelable) event.preventDefault();
+    const next=touchPair(event.touches);
+    moveCamera(pinch.mid,next.mid,next.distance/pinch.distance);
+    pinch=next;
+  },{passive:false});
+  for(const type of ['touchend','touchcancel']){
+    panel.addEventListener(type,event=>{
+      if(!pinch) return;
+      pinch=event.touches.length===2?touchPair(event.touches):null;
+      if(!pinch) finishCamera();
+    });
+  }
+}
+for(const id of ['strong','am','pm']) enableMapGestures($(id));
+
 function heat(s){
   const selected=Number($('day').value);
   $('cell-reading').textContent=inspectedHour===null ? 'Select a square to read that hour. Each row is one weekday.' : 'Sep '+atlas.dates[selected]+' at '+String(inspectedHour).padStart(2,'0')+':00 · '+(s.observed.includes(selected)?describeBalance(s.daily[selected][inspectedHour]):'no recorded station activity that day')+'.';
@@ -283,7 +424,7 @@ $('day').onchange=()=>{
 };
 $('cohort').onclick=()=>{
   highlighted=!highlighted;
-  if(highlighted) $('extent').selectedIndex=0;
+  if(highlighted) setPreset(0);
   $('cohort').setAttribute('aria-pressed',highlighted);
   $('cohort').textContent=highlighted?'Clear highlight':'Highlight 78 stations';
   render();
@@ -306,17 +447,19 @@ $('query').onkeydown=e=>{
 };
 $('map-mode').onchange=render;
 select.onchange=()=>{$('picker').close();render()};
-$('extent').onchange=()=>maps(stations[Number(select.value)]);
+$('extent').onchange=()=>{
+  setPreset($('extent').selectedIndex);
+  maps(stations[Number(select.value)]);
+};
 $('reset-zoom').onclick=()=>{
-  $('extent').selectedIndex=0;
-  $('extent').onchange();
+  setPreset(0);
+  maps(stations[Number(select.value)]);
   $('extent').focus({preventScroll:true});
 };
-for(const [id,step] of [['zoom-in',1],['zoom-out',-1]]){
+for(const [id,factor] of [['zoom-in',2],['zoom-out',0.5]]){
   $(id).onclick=()=>{
-    const zoom=$('extent');
-    zoom.selectedIndex=Math.max(0,Math.min(zoom.options.length-1,zoom.selectedIndex+step));
-    zoom.onchange();
+    moveCamera({x:250,y:180},{x:250,y:180},factor);
+    maps(stations[Number(select.value)]);
   };
 }
 $('values').onclick=()=>{showValues=!showValues;$('values').textContent=showValues?'Hide values':'Show values';$('values').setAttribute('aria-pressed',showValues);heat(stations[+select.value]);};
