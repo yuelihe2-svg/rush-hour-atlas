@@ -57,6 +57,7 @@ function profile(station) {
   const time = h => String(h).padStart(2,'0') + ':00';
   const short = v => String(Number(v.toFixed(1)));
   let coordinates;
+  let peakHour;
   if (!paired) {
     const y = value => 126 - value / limit * 85;
     coordinates=(h,lane)=>[x(h),y(lane ? comparison.hours[h][1] : values[h])];
@@ -71,13 +72,16 @@ function profile(station) {
     poly(values.map((v,h)=>[x(h),y(v)]),{stroke:'#19394f','stroke-width':3});
     const deviations = values.map((v,h)=>Math.abs(v-comparison.hours[h][1]));
     const hour = deviations.indexOf(Math.max(...deviations));
+    peakHour=hour;
     add('circle',{cx:x(hour),cy:y(values[hour]),r:5,fill:'#fff',stroke:'#19394f','stroke-width':3});
     [0,4,8,12,16,20,23].forEach(h=>text(x(h),237,time(h),'middle'));
     text(x(0),20,'Net trips per hour (+ rentals / − returns)');
     $('profile-key').textContent = 'Solid: '+date+'   ·   Dashed: median   ·   Shaded: middle 50% of '+comparison.count+' other observed weekdays.';
-    $('profile-insight').textContent = 'Largest gap from the hourly median: '+time(hour)+' · '+date+' '+signed(values[hour])+' vs median '+signed(short(comparison.hours[hour][1]))+' net trips.';
+    $('profile-insight').textContent = 'Biggest difference at '+time(hour)+': '+describeBalance(values[hour])+' on '+date+', compared with '+describeBalance(comparison.hours[hour][1])+' at the median.';
   } else {
     // Orthographic view of two separate hour-by-balance planes. The angle changes depth only.
+    const differences=values.map((value,h)=>Math.abs(value-other[h]));
+    peakHour=differences.indexOf(Math.max(...differences));
     const skew = Number($('angle').value);
     const project = (h,v,lane) => [x(h) + lane*skew, 167 - lane*87 - v/limit*46];
     coordinates=(h,lane)=>project(h,lane?other[h]:values[h],lane);
@@ -106,8 +110,8 @@ function profile(station) {
   const picker=$('inspect-hour');
   if(!picker.options.length){
     for(let h=0;h<24;h++)picker.add(new Option(time(h),h));
-    picker.value='17';
   }
+  picker.value=inspectedHour ?? peakHour;
   const markers=[0,1].map(()=>add('circle',{r:4,fill:'#fff',stroke:'#142f42','stroke-width':2}));
   const inspect=()=>{
     const h=Number(picker.value);
@@ -116,11 +120,15 @@ function profile(station) {
     for(const [lane,mark] of markers.entries()){
       const [cx,cy]=coordinates(h,lane);mark.setAttribute('cx',cx);mark.setAttribute('cy',cy);
     }
-    const reference=paired?'Sep '+atlas.dates[match.day]:'hourly median';
-    $('hour-detail').textContent=date+' '+signed(values[h])+' · '+reference+' '+signed(short(ref))+
+    const reference=paired?'Sep '+atlas.dates[match.day]:'Other days’ median';
+    $('hour-detail').textContent=date+': '+describeBalance(values[h])+' · '+reference+': '+describeBalance(ref)+
       ' · Absolute gap: '+short(gap)+' net trips'+(paired && match.gap>0?' ('+(100*gap/(24*match.gap)).toFixed(1)+'% of total hourly distance).':'.');
   };
-  picker.onchange=inspect;
+  picker.onchange=()=>{
+    inspectedHour=Number(picker.value);
+    inspect();
+    heat(station);
+  };
   svg.onclick=e=>{
     const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
     let best=Infinity, hour=0;
@@ -129,7 +137,7 @@ function profile(station) {
       const dist=Math.hypot(cx-pt.x,cy-pt.y);
       if(dist<best){best=dist;hour=h}
     }
-    picker.value=hour;inspect();
+    picker.value=hour;picker.onchange();
   };
   inspect();
   svg.setAttribute('aria-label',$('profile-key').textContent+' '+$('profile-insight').textContent);

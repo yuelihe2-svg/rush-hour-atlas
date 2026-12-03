@@ -16,12 +16,16 @@ const rank = s => s.flips/days * Math.min(s.mean[0],-s.mean[1]);
 select.value = stations.indexOf(stations.reduce((best,s) => rank(s)>rank(best)?s:best));
 for(const [i,day] of atlas.dates.entries()) $('day').add(new Option('Sep '+day,i));
 $('day').value=atlas.dates.indexOf(2);
-  const describeMean = value => {
-    if (value === 0) return 'Equal starts and returns';
-    const magnitude = Math.abs(value);
-    const amount = magnitude < 0.1 ? 'Under 0.1' : magnitude.toFixed(1);
-    return amount + (value > 0 ? ' more rentals' : ' more returns');
-  };
+function describeBalance(value, average=false) {
+  if(value===0) return 'equal rentals and returns';
+  const magnitude=Math.abs(value);
+  const amount=average ? (magnitude<0.1?'under 0.1':magnitude.toFixed(1)) : String(magnitude);
+  return amount+(value>0?' more rentals':' more returns');
+}
+const describeMean=value=>describeBalance(value,true);
+let inspectedHour=null;
+let neighborTrail=[];
+let neighborCenter=null;
 
 let highlighted=false;
 const everyDay=s=>s.flips===days && s.observed.length===days;
@@ -30,15 +34,14 @@ let showValues = false;
 function dailyReading(station) {
   const i=Number($('day').value);
   if(!station.observed.includes(i)){
-    $('reading').textContent='Sep '+atlas.dates[i]+' · No eligible station events.';
+    $('reading').textContent='Sep '+atlas.dates[i]+' · No rentals or returns recorded.';
     return;
   }
   const hours=station.daily[i];
   const am=total(hours.slice(7,10));
   const pm=total(hours.slice(16,19));
-  const direction=n=>n===0?'balanced':Math.abs(n)+' more '+(n>0?'departures':'arrivals');
-  const result=am*pm<0?'Reversal':'No reversal';
-  $('reading').textContent='Sep '+atlas.dates[i]+' · Morning: '+direction(am)+' · Evening: '+direction(pm)+' · '+result;
+  const result=am*pm<0?'Flow switched':'No switch';
+  $('reading').textContent='Sep '+atlas.dates[i]+' · Morning: '+describeBalance(am)+' · Evening: '+describeBalance(pm)+' · '+result;
 }
 function color(value,limit) {
   const end = value<0?[0,100,155]:[188,71,18];
@@ -63,11 +66,11 @@ function maps(s) {
   const peak=(st,k)=>k===2 ? Number(Math.abs(st.mean[1])>Math.abs(st.mean[0])) : k;
   const strength=st=>Math.max(...st.mean.map(Math.abs));
   const maxGap=Math.max(...stations.map(strength));
-  $('map-scale').textContent=single?'Color scale: −'+maxGap.toFixed(1)+' to +'+maxGap.toFixed(1)+'.':'Color scale: −30 to +30; darker shades stop at these limits.';
+  $('map-scale').textContent=single?'Scale: ±'+maxGap.toFixed(1)+' net trips.':'Darkest shades: 30+ net trips.';
   {
     const amounts=atlas.peakTotals[s.id].map(n=>n/days);
     $('volume-bars').replaceChildren();
-    ['AM departures','AM arrivals','PM departures','PM arrivals'].forEach((label,i)=>{
+    ['AM rentals','AM returns','PM rentals','PM returns'].forEach((label,i)=>{
       const row=document.createElement('div');row.className='vrow';
       const bar=document.createElement('i');bar.style.width=(100*amounts[i]/(Math.max(...amounts)||1))+'%';
       const n=document.createElement('strong');n.textContent=amounts[i].toFixed(1);
@@ -96,7 +99,7 @@ function maps(s) {
       const r=local?5:(focus?3.8:2.4);
       const period=peak(st,k);
       const balance=st.mean[period];
-      const style={fill:color(balance,single?maxGap:30),stroke:'#475f70','stroke-width':.4,'data-point':st.id,'data-focus':focus,opacity:highlighted && !focus ? 0.13 : 1};
+      const style={fill:color(balance,single?maxGap:30),stroke:focus?'#213f50':'#475f70','stroke-width':focus ? 0.9 : 0.4,'data-point':st.id,'data-focus':focus,opacity:highlighted && !focus ? 0.13 : 1};
       let point;
       if(balance>0){
         point=svgEl('path',{...style,d:'M'+cx+','+(cy-r)+'l'+r+','+(2*r)+'h'+(-2*r)+'Z'},panel);
@@ -105,7 +108,7 @@ function maps(s) {
       }else{
         point=svgEl('rect',{...style,x:cx-r,y:cy-r,width:2*r,height:2*r},panel);
       }
-      svgEl('title',{},point).textContent=st.name+' · '+(period?'Evening ':'Morning ')+signed(balance.toFixed(1));
+      svgEl('title',{},point).textContent=st.name+' · '+(period?'Evening: ':'Morning: ')+describeMean(balance);
       point.onclick=()=>{select.value=i; render();};
     }
     if(!local){
@@ -120,6 +123,7 @@ function maps(s) {
 }
 function heat(s){
   const selected=Number($('day').value);
+  $('cell-reading').textContent=inspectedHour===null ? 'Select a square to read that hour. Each row is one weekday.' : 'Sep '+atlas.dates[selected]+' at '+String(inspectedHour).padStart(2,'0')+':00 · '+(s.observed.includes(selected)?describeBalance(s.daily[selected][inspectedHour]):'no recorded station activity that day')+'.';
   const month=$('heat-span').value==='month';
   const rushOnly=$('heat-hours').value==='rush';
   const week=Math.floor((atlas.dates[selected]-1)/7);
@@ -133,7 +137,7 @@ function heat(s){
   for(const visibleHours of bands){
     const table=document.createElement('table');
     table.createCaption().textContent=(bands.length===2?(visibleHours[0]===0?'Midnight–11 am. ':'Noon–11 pm. '):'')+
-      'Blue: more returns · Orange: more rentals · Pale: balanced · Gray: no recorded day. Color saturates at ±10 trips per hour.';
+      'Blue: more returns · Orange: more rentals · Pale: near zero · Gray: day missing. Darkest shades: 10+ net trips.';
     const head=table.createTHead();
     const groups=head.insertRow();
     const spans=[{label:'',count:1}];
@@ -159,7 +163,12 @@ function heat(s){
         const n=hours[h];
         const cell=row.insertCell(), active=s.observed.includes(i);
         const label=active?signed(n):'—';
-        cell.title='Sep '+atlas.dates[i]+', '+h+':00 · '+label;
+        cell.dataset.day=i;
+        cell.dataset.hour=h;
+        const focusHour=inspectedHour!==null && visibleHours.includes(inspectedHour)?inspectedHour:visibleHours[0];
+        cell.tabIndex=i===selected && h===focusHour?0:-1;
+        if(i===selected && h===inspectedHour) cell.classList.add('inspected');
+        cell.title='Sep '+atlas.dates[i]+', '+h+':00 · '+(active?describeBalance(n):'no recorded station activity that day');
         cell.setAttribute('aria-label',cell.title);
         cell.style.background=active?color(n,10):'#cbd1d4';
         // Pick the higher-contrast text color for the actual cell background.
@@ -182,12 +191,16 @@ function render(){
   $('name').textContent=s.name;
   $('current-station').textContent=s.name;
   for(const label of document.querySelectorAll('[data-station-name]')) label.textContent=s.name;
-  $('selection').textContent='Weekday average · AM '+describeMean(s.mean[0])+' / PM '+describeMean(s.mean[1]);
+  if(neighborCenter!==s.id) neighborTrail=[];
+  neighborCenter=s.id;
+  $('back-near').hidden=!neighborTrail.length;
+  if(neighborTrail.length) $('back-near').textContent='← Back to '+stations[neighborTrail.at(-1)].name;
+  $('selection').textContent='September weekday average · AM '+describeMean(s.mean[0])+' / PM '+describeMean(s.mean[1]);
+  if(highlighted) $('selection').textContent+=everyDay(s)?' · In the highlighted 78.':' · Outside the highlighted 78.';
   const metrics = [
     [describeMean(s.mean[0]), 'Morning average per weekday'],
     [describeMean(s.mean[1]), 'Evening average per weekday'],
-    [s.flips+' / '+s.observed.length, 'Observed weekdays with reversal'],
-    [Math.round(100*s.flips/s.observed.length)+'%', 'Reversal rate']
+    [s.flips+' of '+s.observed.length+' days', 'Morning and evening switched direction']
   ];
   $('stats').innerHTML=metrics.map(([v,label])=>'<div><b>'+v+'</b><small>'+label+'</small></div>').join('');
   maps(s); heat(s); dailyReading(s); profile(s);
@@ -201,7 +214,7 @@ function render(){
   }
   const table=document.createElement('table');
   table.className='neighbors';
-  table.createCaption().textContent='AM / PM = average net trips. Positive means more rentals.';
+  table.createCaption().textContent='Weekday averages: + more rentals, − more returns.';
   const head=table.createTHead().insertRow();
   for(const label of ['Station','Distance','AM','PM','Reversal days']){
     const th=document.createElement('th');th.scope='col';th.textContent=label;head.append(th);
@@ -210,7 +223,13 @@ function render(){
   for(const {i,other,d} of near){
     const row=body.insertRow();
     const btn=document.createElement('button');btn.textContent=other.name;
-    btn.onclick=()=>{select.value=i;render();$('near').querySelector('button')?.focus({preventScroll:true});};
+    btn.onclick=()=>{
+      neighborTrail.push(Number(select.value));
+      neighborCenter=other.id;
+      select.value=i;
+      render();
+      $('back-near').focus({preventScroll:true});
+    };
     row.insertCell().append(btn);
     for(const value of [Math.round(d*1000)+' m',signed(other.mean[0].toFixed(1)),signed(other.mean[1].toFixed(1)),other.flips+' / '+other.observed.length]){
       row.insertCell().textContent=value;
@@ -265,6 +284,38 @@ $('compare-day').value=$('day').value;
 $('compare-day').onchange=()=>{
   $('day').value=$('compare-day').value;
   $('day').onchange();
+};
+$('back-near').onclick=()=>{
+  const i=neighborTrail.pop();
+  if(i===undefined) return;
+  neighborCenter=stations[i].id;
+  select.value=i;
+  render();
+  const focusTarget=neighborTrail.length?$('back-near'):$('near').querySelector('button');
+  focusTarget?.focus({preventScroll:true});
+};
+function inspectCell(cell,keyboard){
+  inspectedHour=Number(cell.dataset.hour);
+  $('day').value=cell.dataset.day;
+  $('day').onchange();
+  const activeCell=$('heat').querySelector('.inspected');
+  activeCell?.focus({preventScroll:true});
+  if(keyboard) activeCell?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+$('heat').onclick=event=>{
+  const cell=event.target.closest('td[data-hour]');
+  if(cell) inspectCell(cell,false);
+};
+$('heat').onkeydown=event=>{
+  const cell=event.target.closest('td[data-hour]');
+  if(!cell) return;
+  const offsets={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1],Enter:[0,0],' ':[0,0]};
+  const offset=offsets[event.key];
+  if(!offset) return;
+  event.preventDefault();
+  const row=cell.parentElement;
+  const target=row.parentElement.rows[row.sectionRowIndex+offset[0]]?.cells[cell.cellIndex+offset[1]];
+  if(target?.hasAttribute('data-hour')) inspectCell(target,true);
 };
 function openPicker(){
   $('query').value='';
