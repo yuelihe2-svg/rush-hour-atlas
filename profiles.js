@@ -32,7 +32,6 @@ function profile(station) {
   const comparison = hasEvents ? compareProfiles(station, selected) : null;
   const hasPair = paired && comparison;
   $('pair-controls').hidden = !hasPair;
-  $('profile-title').textContent = station.name + ' · ' + date;
   svg.replaceChildren();
   svg.onclick = null;
   $('hour-tools').hidden = !comparison;
