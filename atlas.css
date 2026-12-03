@@ -57,23 +57,37 @@ header{margin-bottom:8px}
 .map-layout:has(.maps:not([hidden])) .controls label{width:auto;display:flex}
 }
 
-.zoom-controls{display:grid;gap:3px;max-width:100%;min-width:0}
-.zoom-controls label{font-size:13px;color:var(--muted)}
-.zoom-steps{display:flex;gap:3px;align-items:stretch;min-width:0}
-.zoom-steps button{font-size:18px;font-weight:650;line-height:1;min-width:31px;padding:5px}
+.zoom-controls{display:grid;gap:3px;min-width:0}.zoom-controls>span{font-size:13px;color:var(--muted)}
+.zoom-steps,.station-tools,.map-filters{display:flex;gap:4px;align-items:center}
+.zoom-steps button{font-size:16px;min-width:31px;padding:4px 8px}
 .zoom-steps button:disabled{color:#6a7b83;background:#f1f4f5;cursor:default}
-.zoom-steps select{min-width:0;flex:1}
+.station-tools{grid-column:1/-1;flex-wrap:wrap}.station-tools #radius{white-space:nowrap}
+.map-filters button,#radius{padding:4px 8px;font-size:14px}
+.map-filters button[aria-pressed=true],#radius[aria-pressed=true]{background:#183848;border-color:#183848;color:white}
+.map-filters button[aria-pressed=true] b{color:inherit}
+.map-subtitle{background:#f7faf9;color:var(--muted);font-size:13px;padding:0 10px 5px}
+#mapped-period:not(:empty){display:block;color:var(--muted)}
 .return-key{color:#00649b}.rental-key{color:#b74611}
 .map-annotation text{fill:#183648;font:600 11px "Segoe UI",sans-serif}
 .map-annotation .radius-label{paint-order:stroke;stroke:white;stroke-width:3px}
 .map-annotation .scale-distance{font-size:10px}
-.map-notes .controls .zoom-controls label{display:block;width:auto}
-@media(max-width:569px){.map-notes .controls{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}.zoom-steps button{min-width:28px}}
-
-.zoom-heading{display:flex;align-items:center;justify-content:space-between;gap:4px}
-#reset-zoom{padding:0 3px;background:transparent;border:0;color:var(--accent);font-size:13px;text-decoration:underline}
-
 .map svg{touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
 .map svg.dragging,.map svg.dragging [data-point]{cursor:grabbing}
 .touch-hint{display:none}
 @media(pointer:coarse){.touch-hint{display:inline}.gesture-hint{display:none}}
+
+@media(min-width:570px) and (max-width:790px){
+.map-layout:has(.maps:not([hidden])) .station-tools{grid-column:2;grid-row:3}
+}
+@media(max-width:569px){.map-notes .controls{grid-template-columns:minmax(100px,.7fr) minmax(0,1.3fr)}}
+
+#mapped-period:not(:empty){display:inline;margin-right:6px}
+#overview h3{padding-bottom:2px}
+@media(max-width:569px){
+.map-notes .controls{grid-template-columns:minmax(126px,.75fr) minmax(0,1.25fr)}
+.legend small{flex-basis:auto}
+.map-subtitle{line-height:1.22}
+}
+@media(min-width:570px) and (max-width:790px){
+.map-layout:has(.maps:not([hidden])) .maps .map svg{height:clamp(145px,calc(100svh - 485px),315px)}
+}

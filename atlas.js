@@ -65,19 +65,20 @@ const clamp=(n,low,high)=>Math.max(low,Math.min(high,n));
 let camera={...cityCamera}, paintedCamera={...cityCamera};
 let radiusView=false, mappedStation=null, settleTimer=0, previewFrame=0;
 
-function setPreset(level){
-  const station=stations[Number(select.value)];
-  radiusView=level===4;
-  camera=level===0?{...cityCamera}:{lon:station.lon,lat:station.lat,scale:radiusView?radiusScale:cityScale*2**level};
-  $('extent').selectedIndex=level;
+let flowFilter='all';
+function includesFlow(balance){
+  return flowFilter==='all' || (flowFilter==='rentals' ? balance>0 : balance<0);
 }
-
+function isCitywide(){
+  return camera.scale===cityScale && camera.lon===cityX && camera.lat===cityY;
+}
+function resetCamera(){
+  radiusView=false;
+  camera={...cityCamera};
+}
 function zoomControls(){
-  if($('extent').value==='custom'){
-    const zoom=(camera.scale/cityScale).toFixed(1).replace(/\.0$/,'');
-    $('extent').selectedOptions[0].textContent=zoom+'× view';
-  }
-  $('reset-zoom').hidden=$('extent').selectedIndex===0;
+  $('radius').setAttribute('aria-pressed',String(radiusView));
+  $('reset-zoom').disabled=isCitywide() && !radiusView;
   $('zoom-out').disabled=camera.scale<=cityScale;
   $('zoom-in').disabled=camera.scale>=maxScale;
 }
@@ -96,7 +97,7 @@ function maps(s){
   clearTimeout(settleTimer);
   cancelAnimationFrame(previewFrame);
   previewFrame=0;
-  if(mappedStation!==s.id && $('extent').selectedIndex!==0){
+  if(mappedStation!==s.id && !isCitywide()){
     camera.lon=s.lon;
     camera.lat=s.lat;
   }
@@ -109,6 +110,15 @@ function maps(s){
   $('overview').hidden=!single;
   document.querySelector('.maps').hidden=single;
   const peak=(st,k)=>k===2 ? Number(Math.abs(st.mean[1])>Math.abs(st.mean[0])) : k;
+  const selectedPeriod=peak(s,2);
+  const shown=includesFlow(s.mean[selectedPeriod]);
+  if(single){
+    const period=selectedPeriod?'evening':'morning';
+    $('mapped-period').textContent=shown?'Mapped: '+period+'.':'The '+period+' mark is hidden by your filter.';
+  }else{
+    const matching=['morning','evening'].filter((_,k)=>includesFlow(s.mean[k]));
+    $('mapped-period').textContent=flowFilter==='all'?'':matching.length?'Visible in: '+matching.join(' and ')+'.':'This station is hidden by your filter.';
+  }
   const strength=st=>Math.max(...st.mean.map(Math.abs));
   const maxGap=Math.max(...stations.map(strength));
   $('map-scale').textContent=single?'Darker = larger gap, up to '+maxGap.toFixed(1)+' trips.':'Darker = larger gap, up to 30 trips.';
@@ -151,6 +161,7 @@ function maps(s){
       const r=local?5:(focus?3.8:2.4);
       const period=peak(st,k);
       const balance=st.mean[period];
+      if(!includesFlow(balance)) continue;
       const style={fill:color(balance,single?maxGap:30),stroke:focus?'#213f50':'#475f70','stroke-width':focus ? 0.9 : 0.4,'data-point':st.id,'data-focus':focus,opacity:highlighted && !focus ? 0.13 : 1};
       let point;
       if(balance>0){
@@ -171,15 +182,17 @@ function maps(s){
     }
     // A fixed-size locator marks one station. Only the dashed boundary encodes a radius.
     const overlay=svgEl('g',{'pointer-events':'none',class:'map-annotation'},layer);
-    svgEl('circle',{cx,cy,r:8,fill:'none',stroke:'#172e40','stroke-width':2},overlay);
-    const label=svgEl('text',{class:'station-label'},overlay);
-    label.textContent=s.name;
-    const w=Math.min(470,Math.ceil(label.getComputedTextLength())+12);
-    const x=cx>=0 && cx<=500 ? Math.max(4,Math.min(cx+17,496-w)) : cx+17, y=cy>42?cy-30:cy+20;
-    svgEl('path',{d:'M'+cx+' '+(cy+(cy>42?-8:8))+' L'+(x+5)+' '+(y+8),fill:'none',stroke:'#172e40','stroke-width':1.5},overlay);
-    svgEl('rect',{x,y,width:w,height:18,rx:3,fill:'#fff',stroke:'#526b79'},overlay);
-    label.setAttribute('x',x+6);label.setAttribute('y',y+13);
-    overlay.append(label);
+    if(includesFlow(s.mean[peak(s,k)])){
+      svgEl('circle',{cx,cy,r:8,fill:'none',stroke:'#172e40','stroke-width':2},overlay);
+      const label=svgEl('text',{class:'station-label'},overlay);
+      label.textContent=s.name;
+      const w=Math.min(470,Math.ceil(label.getComputedTextLength())+12);
+      const x=cx>=0 && cx<=500 ? Math.max(4,Math.min(cx+17,496-w)) : cx+17, y=cy>42?cy-30:cy+20;
+      svgEl('path',{d:'M'+cx+' '+(cy+(cy>42?-8:8))+' L'+(x+5)+' '+(y+8),fill:'none',stroke:'#172e40','stroke-width':1.5},overlay);
+      svgEl('rect',{x,y,width:w,height:18,rx:3,fill:'#fff',stroke:'#526b79'},overlay);
+      label.setAttribute('x',x+6);label.setAttribute('y',y+13);
+      overlay.append(label);
+    }
     if(radiusView){
       const caption=svgEl('text',{x:cx,y:cy-scale/111.2-5,'text-anchor':'middle',class:'radius-label'},overlay);
       caption.textContent='1 km radius';
@@ -194,7 +207,6 @@ function moveCamera(from,to,factor){
   const lon=camera.lon+(from.x-250)/(camera.scale*.758)-(to.x-250)/(scale*.758);
   const lat=camera.lat-(from.y-180)/camera.scale+(to.y-180)/scale;
   camera={scale,lon:clamp(lon,minLon,maxLon),lat:clamp(lat,minLat,maxLat)};
-  $('extent').value='custom';
   clearTimeout(settleTimer);
   if(!previewFrame) previewFrame=requestAnimationFrame(previewCamera);
 }
@@ -366,8 +378,8 @@ function render(){
   neighborCenter=s.id;
   $('back-near').hidden=!neighborTrail.length;
   if(neighborTrail.length) $('back-near').textContent='← Back to '+stations[neighborTrail.at(-1)].name;
-  $('selection').textContent='September weekday average · AM '+describeMean(s.mean[0])+' / PM '+describeMean(s.mean[1]);
-  if(highlighted) $('selection').textContent+=everyDay(s)?' · In the highlighted 78.':' · Outside the highlighted 78.';
+  $('selection').textContent='Weekday average · AM '+describeMean(s.mean[0])+' / PM '+describeMean(s.mean[1]);
+  if(highlighted) $('selection').textContent+=everyDay(s)?' · In the 78.':' · Outside the highlighted 78.';
   const metrics = [
     [describeMean(s.mean[0]), 'Morning average per weekday'],
     [describeMean(s.mean[1]), 'Evening average per weekday'],
@@ -424,7 +436,7 @@ $('day').onchange=()=>{
 };
 $('cohort').onclick=()=>{
   highlighted=!highlighted;
-  if(highlighted) setPreset(0);
+  if(highlighted) resetCamera();
   $('cohort').setAttribute('aria-pressed',highlighted);
   $('cohort').textContent=highlighted?'Clear highlight':'Highlight 78 stations';
   render();
@@ -447,15 +459,25 @@ $('query').onkeydown=e=>{
 };
 $('map-mode').onchange=render;
 select.onchange=()=>{$('picker').close();render()};
-$('extent').onchange=()=>{
-  setPreset($('extent').selectedIndex);
-  maps(stations[Number(select.value)]);
+$('radius').onclick=()=>{
+  radiusView=!radiusView;
+  const station=stations[Number(select.value)];
+  if(radiusView) camera={lon:station.lon,lat:station.lat,scale:radiusScale};
+  maps(station);
 };
 $('reset-zoom').onclick=()=>{
-  setPreset(0);
+  resetCamera();
   maps(stations[Number(select.value)]);
-  $('extent').focus({preventScroll:true});
+  $('zoom-in').focus({preventScroll:true});
 };
+const flowButtons=document.querySelectorAll('[data-flow]');
+for(const button of flowButtons){
+  button.onclick=()=>{
+    flowFilter=button.dataset.flow;
+    for(const item of flowButtons) item.setAttribute('aria-pressed',String(item===button));
+    maps(stations[Number(select.value)]);
+  };
+}
 for(const [id,factor] of [['zoom-in',2],['zoom-out',0.5]]){
   $(id).onclick=()=>{
     moveCamera({x:250,y:180},{x:250,y:180},factor);
