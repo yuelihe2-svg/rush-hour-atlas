@@ -20,7 +20,7 @@ function describeBalance(value, average=false) {
   if(value===0) return 'equal rentals and returns';
   const magnitude=Math.abs(value);
   const amount=average ? (magnitude<0.1?'under 0.1':magnitude.toFixed(1)) : String(magnitude);
-  return amount+(value>0?' more rentals':' more returns');
+  return amount+(value>0?' more rental':' more return')+(Number(amount)===1?'':'s');
 }
 const describeMean=value=>describeBalance(value,true);
 let inspectedHour=null;
@@ -365,7 +365,7 @@ function heat(s){
     container.append(table);
   }
 }
-for(const id of ['profile-mode','match-kind','angle']){
+for(const id of ['profile-mode','match-kind']){
   $(id).addEventListener('input',()=>profile(stations[Number(select.value)]));
 }
 
