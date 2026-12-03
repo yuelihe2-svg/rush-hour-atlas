@@ -38,7 +38,7 @@ header{margin-bottom:8px}
 .map-layout:has(.maps:not([hidden])) .controls{grid-column:1;grid-row:3}
 .map-layout:has(.maps:not([hidden])) #choose{grid-column:2;grid-row:3}
 .maps{grid-template-columns:1fr 1fr}
-.maps .map svg{height:clamp(155px,calc(100svh - 432px),340px)}
+.maps .map svg{height:clamp(155px,calc(100svh - 465px),340px)}
 }
 
 .station-summary{background:var(--wash);border-left:3px solid var(--accent);padding:6px 10px;grid-column:1/-1}
@@ -56,3 +56,19 @@ header{margin-bottom:8px}
 .map-notes .controls select{min-width:0;width:100%}
 .map-layout:has(.maps:not([hidden])) .controls label{width:auto;display:flex}
 }
+
+.zoom-controls{display:grid;gap:3px;max-width:100%;min-width:0}
+.zoom-controls label{font-size:13px;color:var(--muted)}
+.zoom-steps{display:flex;gap:3px;align-items:stretch;min-width:0}
+.zoom-steps button{font-size:18px;font-weight:650;line-height:1;min-width:31px;padding:5px}
+.zoom-steps button:disabled{color:#6a7b83;background:#f1f4f5;cursor:default}
+.zoom-steps select{min-width:0;flex:1}
+.return-key{color:#00649b}.rental-key{color:#b74611}
+.map-annotation text{fill:#183648;font:600 11px "Segoe UI",sans-serif}
+.map-annotation .radius-label{paint-order:stroke;stroke:white;stroke-width:3px}
+.map-annotation .scale-distance{font-size:10px}
+.map-notes .controls .zoom-controls label{display:block;width:auto}
+@media(max-width:569px){.map-notes .controls{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}.zoom-steps button{min-width:28px}}
+
+.zoom-heading{display:flex;align-items:center;justify-content:space-between;gap:4px}
+#reset-zoom{padding:0 3px;background:transparent;border:0;color:var(--accent);font-size:13px;text-decoration:underline}

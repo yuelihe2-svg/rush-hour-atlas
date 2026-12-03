@@ -58,7 +58,13 @@ const lons = stations.map(s=>s.lon), lats = stations.map(s=>s.lat);
 const cityX=(Math.min(...lons)+Math.max(...lons))/2, cityY=(Math.min(...lats)+Math.max(...lats))/2;
 const cityScale=Math.min(464/((Math.max(...lons)-Math.min(...lons))*.758),328/(Math.max(...lats)-Math.min(...lats)));
 function maps(s) {
-  const local=$('extent').selectedIndex===1, scale=local?17500:cityScale;
+  const level=$('extent').selectedIndex;
+  const local=level>0;
+  const radiusView=level===$('extent').options.length-1;
+  const scale=radiusView ? 111.2*147 : cityScale*2**level;
+  $('reset-zoom').hidden=!local;
+  $('zoom-out').disabled=!local;
+  $('zoom-in').disabled=radiusView;
   const xy=(lon,lat)=>[250+(lon-(local?s.lon:cityX))*scale*.758,180-(lat-(local?s.lat:cityY))*scale];
   const single=$('map-mode').value==='largest';
   $('overview').hidden=!single;
@@ -66,7 +72,7 @@ function maps(s) {
   const peak=(st,k)=>k===2 ? Number(Math.abs(st.mean[1])>Math.abs(st.mean[0])) : k;
   const strength=st=>Math.max(...st.mean.map(Math.abs));
   const maxGap=Math.max(...stations.map(strength));
-  $('map-scale').textContent=single?'Scale: ±'+maxGap.toFixed(1)+' net trips.':'Darkest shades: 30+ net trips.';
+  $('map-scale').textContent=single?'Darker = larger gap, up to '+maxGap.toFixed(1)+' trips.':'Darker = larger gap, up to 30 trips.';
   {
     const amounts=atlas.peakTotals[s.id].map(n=>n/days);
     $('volume-bars').replaceChildren();
@@ -91,6 +97,12 @@ function maps(s) {
     const panel=$(id);
     panel.replaceChildren();
     for(const ring of atlas.land) svgEl('path',{d:'M'+ring.map(p=>xy(...p).map(v=>v.toFixed(1)).join(',')).join('L')+'Z',fill:'#fafbfa',stroke:'#bdcbd1','stroke-width':.7},panel);
+    const [cx,cy]=xy(s.lon,s.lat);
+    const pixelsPerKm=scale*.758/(111.2*Math.cos((local?s.lat:cityY)*Math.PI/180));
+    if(radiusView){
+      // Match the local straight-line distance calculation in the nearby table.
+      svgEl('ellipse',{cx,cy,rx:pixelsPerKm,ry:scale/111.2,fill:'none',stroke:'#384f60','stroke-width':1.8,'stroke-dasharray':'6 4','pointer-events':'none'},panel);
+    }
     const ordered=stations.map((st,i)=>[st,i]).sort(([a],[b])=>(highlighted && Number(everyDay(a))-Number(everyDay(b))) || Math.abs(a.mean[peak(a,k)])-Math.abs(b.mean[peak(b,k)]));
     for(const [st,i] of ordered){
       const [cx,cy]=xy(st.lon,st.lat);
@@ -117,8 +129,26 @@ function maps(s) {
         svgEl('text',{x,y,class:'borough','text-anchor':'middle'},panel).textContent=name;
       }
     }
-    const [cx,cy]=xy(s.lon,s.lat);
-    svgEl('circle',{cx,cy,r:8,fill:'none',stroke:'#192c40','stroke-width':2,'pointer-events':'none'},panel);
+    // A fixed-size locator marks one station. Only the dashed boundary encodes a radius.
+    const overlay=svgEl('g',{'pointer-events':'none',class:'map-annotation'},panel);
+    svgEl('circle',{cx,cy,r:8,fill:'none',stroke:'#172e40','stroke-width':2},overlay);
+    const label=svgEl('text',{class:'station-label'},overlay);
+    label.textContent=s.name;
+    const w=Math.min(470,Math.ceil(label.getComputedTextLength())+12);
+    const x=Math.max(4,Math.min(cx+17,496-w)), y=cy>42?cy-30:cy+20;
+    svgEl('path',{d:'M'+cx+' '+(cy+(cy>42?-8:8))+' L'+(x+5)+' '+(y+8),fill:'none',stroke:'#172e40','stroke-width':1.5},overlay);
+    svgEl('rect',{x,y,width:w,height:18,rx:3,fill:'#fff',stroke:'#526b79'},overlay);
+    label.setAttribute('x',x+6);label.setAttribute('y',y+13);
+    overlay.append(label);
+    if(radiusView){
+      const caption=svgEl('text',{x:cx,y:cy-scale/111.2-5,'text-anchor':'middle',class:'radius-label'},overlay);
+      caption.textContent='1 km radius';
+    }
+    const distance=[10,5,2,1,.5,.2,.1].find(km=>km*pixelsPerKm<=83) ?? .1;
+    const length=distance*pixelsPerKm;
+    svgEl('rect',{x:6,y:335,width:Math.max(54,length+12),height:23,rx:3,fill:'white',opacity:.94},overlay);
+    svgEl('path',{d:'M12 348v5h'+length+'v-5',stroke:'#17374b','stroke-width':1.6,fill:'none'},overlay);
+    svgEl('text',{x:12,y:346,class:'scale-distance'},overlay).textContent=distance>=1?distance+' km':distance*1000+' m';
   }
 }
 function heat(s){
@@ -276,7 +306,19 @@ $('query').onkeydown=e=>{
 };
 $('map-mode').onchange=render;
 select.onchange=()=>{$('picker').close();render()};
-$('extent').onchange=render;
+$('extent').onchange=()=>maps(stations[Number(select.value)]);
+$('reset-zoom').onclick=()=>{
+  $('extent').selectedIndex=0;
+  $('extent').onchange();
+  $('extent').focus({preventScroll:true});
+};
+for(const [id,step] of [['zoom-in',1],['zoom-out',-1]]){
+  $(id).onclick=()=>{
+    const zoom=$('extent');
+    zoom.selectedIndex=Math.max(0,Math.min(zoom.options.length-1,zoom.selectedIndex+step));
+    zoom.onchange();
+  };
+}
 $('values').onclick=()=>{showValues=!showValues;$('values').textContent=showValues?'Hide values':'Show values';$('values').setAttribute('aria-pressed',showValues);heat(stations[+select.value]);};
 // Both date controls inspect the same station-day, wherever the reader is on the page.
 for(const option of $('day').options) $('compare-day').add(new Option(option.text,option.value));
