@@ -91,3 +91,6 @@ header{margin-bottom:8px}
 @media(min-width:570px) and (max-width:790px){
 .map-layout:has(.maps:not([hidden])) .maps .map svg{height:clamp(145px,calc(100svh - 485px),315px)}
 }
+
+#midtown{margin-bottom:6px}.annual-bars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;margin:18px 0}.month-bar{display:grid;grid-template-rows:1.4em 110px 1.6em;text-align:center;font-variant-numeric:tabular-nums;font-size:.84rem}.month-bar i{display:flex;align-items:end;justify-content:center;border-bottom:1px solid #68858c}.month-bar b{width:65%;background:#367282;display:block}.month-bar.sept b{background:#ad4a19}.year-table{overflow-x:auto}.year-table table{border-collapse:collapse}.year-table th,.year-table td{padding:6px 12px;text-align:right;border-bottom:1px solid #dae4e4}.year-table th:first-child{text-align:left}#year summary{cursor:pointer;font-weight:650}#year a{color:#105d73}@media(max-width:650px){.annual-bars{grid-template-columns:repeat(6,minmax(0,1fr));row-gap:12px}.month-bar{grid-template-rows:1.4em 64px 1.5em}.year-table th,.year-table td{padding:5px}}
+@media(max-width:700px){#year .module-head{display:flex;align-items:flex-start;flex-direction:column}#year label{max-width:100%}#year select{max-width:100%}}

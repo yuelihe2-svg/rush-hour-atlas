@@ -62,7 +62,9 @@ const radiusScale=111.2*147;
 const maxScale=Math.max(radiusScale*2,cityScale*32);
 const minLon=Math.min(...lons),maxLon=Math.max(...lons),minLat=Math.min(...lats),maxLat=Math.max(...lats);
 const clamp=(n,low,high)=>Math.max(low,Math.min(high,n));
-let camera={...cityCamera}, paintedCamera={...cityCamera};
+const example=stations.find(s=>s.id==="6756.01");
+const midtownCamera={lon:example.lon,lat:example.lat,scale:cityScale*7};
+let camera={...midtownCamera}, paintedCamera={...midtownCamera};
 let radiusView=false, mappedStation=null, settleTimer=0, previewFrame=0;
 
 let flowFilter='all';
@@ -433,6 +435,12 @@ $('day').onchange=()=>{
   const station=stations[Number(select.value)];
   heat(station);
   dailyReading(station); profile(station);
+};
+$('midtown').onclick=()=>{
+  select.value=stations.indexOf(example); highlighted=false; radiusView=false; flowFilter='all';
+  for(const btn of document.querySelectorAll('[data-flow]')) btn.setAttribute('aria-pressed',String(btn.dataset.flow==='all'));
+  $('cohort').setAttribute('aria-pressed','false'); $('cohort').textContent='Highlight 78 stations';
+  camera={...midtownCamera}; render();
 };
 $('cohort').onclick=()=>{
   highlighted=!highlighted;
