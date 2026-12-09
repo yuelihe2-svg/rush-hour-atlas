@@ -27,7 +27,7 @@ function profile(station) {
   const svg = $('ridge');
   const selected = Number($('day').value);
   const paired = $('profile-mode').value === 'pair';
-  const date = 'Sep ' + atlas.dates[selected];
+  const date = shortMonth()+' '+activeData.dates[selected];
   const hasEvents = station.observed.includes(selected);
   const comparison = hasEvents ? compareProfiles(station, selected) : null;
   const hasPair = paired && comparison;
@@ -58,7 +58,7 @@ function profile(station) {
   const time = h => String(h).padStart(2,'0') + ':00';
   const short = v => String(Number(v.toFixed(1)));
   const reference=paired?other:comparison.hours.map(q=>q[1]);
-  const referenceLabel=paired?'Sep '+atlas.dates[match.day]:'Other days’ median';
+  const referenceLabel=paired?shortMonth()+' '+activeData.dates[match.day]:'Other days’ median';
   const y=value=>133-value/limit*73;
   const coordinates=(h,series)=>[x(h),y(series?reference[h]:values[h])];
   const differences=values.map((v,h)=>Math.abs(v-reference[h]));
