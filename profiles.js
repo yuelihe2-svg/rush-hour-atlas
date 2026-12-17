@@ -8,120 +8,199 @@ function profileQuantile(sorted, fraction) {
 }
 
 function compareProfiles(station, selected) {
-  const others = station.observed.filter(day => day !== selected);
+  const others = station.observed.filter((day) => day !== selected);
   if (!others.length) return null;
   const values = station.daily[selected];
-  const ranked = others.map(day => ({
-    day,
-    gap: total(values.map((value, h) => Math.abs(value - station.daily[day][h]))) / 24
-  })).sort((a, b) => a.gap - b.gap || a.day - b.day);
+  const ranked = others
+    .map((day) => ({
+      day,
+      gap: total(values.map((value, h) => Math.abs(value - station.daily[day][h]))) / 24,
+    }))
+    .sort((a, b) => a.gap - b.gap || a.day - b.day);
   const hours = values.map((_, h) => {
-    const sorted = others.map(day => station.daily[day][h]).sort((a, b) => a - b);
-    return [.25, .5, .75].map(q => profileQuantile(sorted, q));
+    const sorted = others.map((day) => station.daily[day][h]).sort((a, b) => a - b);
+    return [0.25, 0.5, 0.75].map((q) => profileQuantile(sorted, q));
   });
   const maxGap = ranked[ranked.length - 1].gap;
-  return {hours, nearest: ranked[0], farthest: ranked.find(row => row.gap === maxGap), count: others.length};
+  return {
+    hours,
+    nearest: ranked[0],
+    farthest: ranked.find((row) => row.gap === maxGap),
+    count: others.length,
+  };
 }
 
 function profile(station) {
-  const svg = $('ridge');
   const selected = Number($('day').value);
-  const paired = $('profile-mode').value === 'pair';
-  const date = shortMonth()+' '+activeData.dates[selected];
-  const hasEvents = station.observed.includes(selected);
-  const comparison = hasEvents ? compareProfiles(station, selected) : null;
-  const hasPair = paired && comparison;
-  $('pair-controls').hidden = !hasPair;
+  const mode = $('profile-mode').value;
+  const paired = mode !== 'typical';
+  const date = dayDate(selected);
+  const recorded = station.observed.includes(selected);
+  const comparison = recorded ? compareProfiles(station, selected) : null;
+  const svg = $('ridge');
   svg.replaceChildren();
-  svg.onclick = null;
-  $('hour-tools').hidden = !comparison;
-  if (!hasEvents || !comparison) {
-    svg.hidden = true;
-    svg.removeAttribute('aria-label');
-    $('profile-key').textContent = hasEvents ? 'Only one weekday has recorded events here. A comparison needs a second observed weekday.' : 'No station events on this date. Choose another weekday to compare profiles.';
-    $('profile-insight').textContent = '';
+  $('profile-station').textContent =
+    station.name + ' · ' + date + ' · Net trips per hour (+ rentals, − returns)';
+  $('hour-chart').hidden = !comparison;
+  if (!comparison) {
+    $('profile-insight').textContent = recorded
+      ? 'Only one weekday has recorded activity here. Comparison requires at least two.'
+      : 'Choose a weekday with recorded activity to compare its hourly flow.';
     return;
   }
-  svg.hidden = false;
   const values = station.daily[selected];
-  const match = $('match-kind').value === 'near' ? comparison.nearest : comparison.farthest;
-  const other = station.daily[match.day];
-  const maxAbs = Math.max(1,...(paired ? [...values,...other] : [...values,...comparison.hours.flat()]).map(Math.abs));
-  const unit = 10 ** Math.floor(Math.log10(maxAbs));
-  const limit = Math.ceil(maxAbs / (unit / 2)) * (unit / 2);
-  const add = (tag, attrs) => svgEl(tag, attrs, svg);
-  const text = (x,y,value,anchor='start') => {
-    add('text',{x,y,'text-anchor':anchor}).textContent = value;
+  const match = mode === 'near' ? comparison.nearest : comparison.farthest;
+  const reference = paired ? station.daily[match.day] : comparison.hours.map((q) => q[1]);
+  const referenceLabel = paired ? dayDate(match.day) : 'Median';
+  const differences = values.map((v, h) => Math.abs(v - reference[h]));
+  const peakGap = Math.max(...differences);
+  const peakHour = differences.indexOf(peakGap);
+  const ties = differences.filter((gap) => gap === peakGap).length;
+  const observed = comparison.count + ' other observed weekday' + (comparison.count === 1 ? '' : 's');
+  const gapText = (n) => n + ' net trip' + (n === 1 ? '' : 's');
+  const key = paired ? referenceLabel : 'the median of ' + observed;
+  const baseline = paired ? referenceLabel + ' had ' : 'The median for ' + observed + ' was ';
+  const explanation = peakGap
+    ? 'At ' +
+      dayHour(peakHour) +
+      ', ' +
+      date +
+      ' had ' +
+      dayBalance(values[peakHour]) +
+      '. ' +
+      baseline +
+      dayBalance(reference[peakHour]) +
+      '.'
+    : date + ' matched ' + key + ' at every hour.';
+  $('profile-insight').textContent = explanation;
+  $('line-date').textContent = date;
+  $('line-reference').textContent = paired ? referenceLabel : 'Other weekdays’ median';
+  $('line-band').hidden = paired;
+  $('line-peak').hidden = !peakGap;
+  $('profile-note').textContent =
+    (paired
+      ? 'The match uses the average absolute difference across all 24 hours. ' +
+        dayDate(match.day) +
+        ' differs by ' +
+        match.gap.toFixed(1) +
+        ' net trips per hour on average.'
+      : 'For each hour, the shaded band spans the middle 50% of ' +
+        observed +
+        ' at this station in ' +
+        monthName() +
+        '.') + (ties > 1 && peakGap ? ' The earliest of ' + ties + ' tied hours is highlighted.' : '');
+  svg.setAttribute(
+    'aria-label',
+    $('line-date').textContent +
+      ' and ' +
+      $('line-reference').textContent +
+      ', hourly net trips. ' +
+      explanation +
+      ' Select an hour below to read exact values.'
+  );
+  const phone = matchMedia('(max-width:620px)').matches;
+  const width = phone ? 350 : 930;
+  const height = phone ? 227 : 267;
+  const left = phone ? 38 : 48;
+  const right = width - (phone ? 17 : 25);
+  const top = 20;
+  const bottom = height - 35;
+  svg.setAttribute('viewBox', [0, 0, width, height].join(' '));
+  const add = (tag, attrs) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    svg.appendChild(node);
+    return node;
   };
-  const poly = (pts,style) => add('polyline',{points:pts.map(p=>p.join(',')).join(' '),fill:'none',...style});
-  const x = h => 73 + h*26.4;
-  const time = h => String(h).padStart(2,'0') + ':00';
-  const short = v => String(Number(v.toFixed(1)));
-  const reference=paired?other:comparison.hours.map(q=>q[1]);
-  const referenceLabel=paired?shortMonth()+' '+activeData.dates[match.day]:'Other days’ median';
-  const y=value=>133-value/limit*73;
-  const coordinates=(h,series)=>[x(h),y(series?reference[h]:values[h])];
-  const differences=values.map((v,h)=>Math.abs(v-reference[h]));
-  const peakGap=Math.max(...differences);
-  const peakHours=Array.from({length:24},(_,h)=>h).filter(h=>differences[h]===peakGap);
-  const peakHour=peakHours[0];
-  const referenceColor=paired?'#844316':'#516b77';
-
-  text(x(0),20,'Net trips per hour (+ rentals / − returns)');
-  for(const tick of [-limit,0,limit]){
-    poly([[x(0),y(tick)],[x(23),y(tick)]],{stroke:tick===0?'#526b78':'#dce3e6'});
-    text(x(0)-8,y(tick)+5,signed(tick),'end');
+  const text = (x, y, value, anchor) => {
+    add('text', { x, y, 'text-anchor': anchor }).textContent = value;
+  };
+  const line = (x1, y1, x2, y2, stroke, sw = 1) =>
+    add('line', { x1, y1, x2, y2, stroke, 'stroke-width': sw });
+  const coords = (pts) => pts.map((p) => p.join(',')).join(' ');
+  const step = (right - left) / 23;
+  const x = (h) => left + step * h;
+  // Both lines always share a symmetric domain with zero at the midpoint.
+  const maxAbs = Math.max(
+    1,
+    ...(paired ? [...values, ...reference] : [...values, ...comparison.hours.flat()]).map(Math.abs)
+  );
+  const unit = Math.max(1, 10 ** Math.floor(Math.log10(maxAbs)) / 2);
+  const limit = Math.ceil(maxAbs / unit) * unit;
+  const y = (v) => (bottom + top) / 2 - ((v / limit) * (bottom - top)) / 2;
+  if (!paired) {
+    const upper = comparison.hours.map((q, h) => [x(h), y(q[2])]);
+    const lower = comparison.hours.map((q, h) => [x(h), y(q[0])]).reverse();
+    add('polygon', { points: coords(upper.concat(lower)), fill: '#c6e1d9' });
   }
-  if(!paired){
-    const upper=comparison.hours.map((q,h)=>[x(h),y(q[2])]);
-    const lower=comparison.hours.map((q,h)=>[x(h),y(q[0])]).reverse();
-    add('polygon',{points:upper.concat(lower).map(p=>p.join(',')).join(' '),fill:'#c4d9e2',opacity:.7});
+  for (const tick of limit % 2 ? [-limit, 0, limit] : [-limit, -limit / 2, 0, limit / 2, limit]) {
+    line(left, y(tick), right, y(tick), tick ? '#dce4df' : '#80968b', tick ? 1 : 1.4);
+    text(left - 8, y(tick) + 4, daySign(tick), 'end');
   }
-  if(peakGap>0){
-    add('rect',{x:x(peakHour)-8,y:52,width:16,height:157,fill:'#f2d57a',opacity:.55});
-    const anchor=peakHour<4?'start':peakHour>19?'end':'middle';
-    text(x(peakHour),44,'Largest gap  '+time(peakHour)+'  ·  '+short(peakGap),anchor);
+  if (peakGap) {
+    add('rect', {
+      x: x(peakHour) - step * 0.38,
+      y: top,
+      width: step * 0.76,
+      height: bottom - top,
+      fill: '#f4d270',
+      opacity: 0.6,
+    });
+    line(x(peakHour), y(values[peakHour]), x(peakHour), y(reference[peakHour]), '#a4740f', 2);
   }
-  poly(values.map((v,h)=>[x(h),y(v)]),{stroke:'#163e55','stroke-width':3,'data-series':'selected'});
-  poly(reference.map((v,h)=>[x(h),y(v)]),{stroke:referenceColor,'stroke-width':2.5,'stroke-dasharray':'7 5','data-series':'reference'});
-  if(peakGap>0){
-    poly([coordinates(peakHour,0),coordinates(peakHour,1)],{stroke:'#54471f','stroke-width':2});
-    for(const series of [0,1]){
-      const [cx,cy]=coordinates(peakHour,series);
-      add('circle',{cx,cy,r:4,fill:'white',stroke:series?referenceColor:'#163e55','stroke-width':2});
+  for (const [series, stroke, dash] of [
+    [values, '#07614f', 'none'],
+    [reference, '#526773', '6 5'],
+  ]) {
+    add('polyline', {
+      points: coords(series.map((v, h) => [x(h), y(v)])),
+      stroke,
+      'stroke-width': (series === values ? 3 : 2) * (phone ? 0.8 : 1),
+      'stroke-dasharray': dash,
+      fill: 'none',
+      'stroke-linejoin': 'round',
+      'stroke-linecap': 'round',
+    });
+  }
+  const ticks = phone ? [0, 6, 12, 18, 23] : [0, 3, 6, 9, 12, 15, 18, 21, 23];
+  for (const hour of ticks) text(x(hour), bottom + 24, dayHour(hour), 'middle');
+  const picker = $('inspect-hour');
+  if (!picker.options.length) {
+    for (let h = 0; h < 24; h++) picker.add(new Option(dayHour(h), h));
+  }
+  picker.value = inspectedHour ?? peakHour;
+  const bar = line(0, top, 0, bottom, '#445b51');
+  bar.setAttribute('stroke-dasharray', '3 4');
+  const marks = ['#07614f', '#526773'].map((stroke, i) =>
+    add('circle', { r: i ? 3.5 : 5, fill: '#fff', stroke, 'stroke-width': 2 })
+  );
+  function inspect(hour) {
+    bar.setAttribute('x1', x(hour));
+    bar.setAttribute('x2', x(hour));
+    bar.setAttribute('opacity', hour === peakHour && peakGap ? 0 : 0.7);
+    for (const [index, mark] of marks.entries()) {
+      mark.setAttribute('cx', x(hour));
+      mark.setAttribute('cy', y(index ? reference[hour] : values[hour]));
     }
+    $('hour-detail').textContent =
+      date +
+      '  ' +
+      daySign(values[hour]) +
+      '   ·   ' +
+      referenceLabel +
+      '  ' +
+      daySign(reference[hour]) +
+      '   ·   Gap  ' +
+      gapText(differences[hour]);
+    $('max-hour').hidden = !peakGap;
+    $('max-hour').disabled = hour === peakHour;
   }
-  [0,4,8,12,16,20,23].forEach(h=>text(x(h),236,time(h),'middle'));
-  $('profile-key').textContent=paired
-    ?'Solid: '+date+' · Dashed: '+referenceLabel+' ('+($('match-kind').value==='near'?'most similar':'most different')+' day, average hourly gap '+match.gap.toFixed(1)+').'
-    :'Solid: '+date+' · Dashed: other weekdays’ median · Shaded: middle 50% of '+comparison.count+' other observed days.';
-  const tie=peakHours.length>1?' First of '+peakHours.length+' tied hours.':'';
-  $('profile-insight').textContent=peakGap===0?'Both lines match at every hour.':
-    'Largest gap at '+time(peakHour)+' — '+short(peakGap)+' net trips. '+date+': '+describeBalance(values[peakHour])+'. '+referenceLabel+': '+describeBalance(reference[peakHour])+'.'+tie;
-  const picker=$('inspect-hour');
-  if(!picker.options.length){
-    for(let h=0;h<24;h++)picker.add(new Option(time(h),h));
-  }
-  picker.value=inspectedHour ?? peakHour;
-  const markers=[0,1].map(()=>add('circle',{r:4,fill:'#fff',stroke:'#142f42','stroke-width':2}));
-  const inspect=()=>{
-    const h=Number(picker.value);
-    const gap=Math.abs(values[h]-reference[h]);
-    for(const [series,mark] of markers.entries()){
-      const [cx,cy]=coordinates(h,series);mark.setAttribute('cx',cx);mark.setAttribute('cy',cy);
-    }
-    $('hour-detail').textContent=date+' '+signed(values[h])+' · '+referenceLabel+' '+signed(short(reference[h]))+' · Gap '+short(gap)+' net trips.';
+  const chooseHour = (hour) => setDay(selected, hour);
+  picker.onchange = () => chooseHour(Number(picker.value));
+  $('max-hour').onclick = () => chooseHour(peakHour);
+  svg.onclick = (e) => {
+    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    chooseHour(Math.max(0, Math.min(23, Math.round((pt.x - left) / step))));
   };
-  picker.onchange=()=>{
-    inspectedHour=Number(picker.value);
-    inspect();
-    heat(station);
-  };
-  svg.onclick=e=>{
-    const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
-    const hour=Math.max(0,Math.min(23,Math.round((pt.x-x(0))/(x(1)-x(0)))));
-    picker.value=hour;picker.onchange();
-  };
-  inspect();
-  svg.setAttribute('aria-label',$('profile-key').textContent+' '+$('profile-insight').textContent);
+  inspect(Number(picker.value));
 }

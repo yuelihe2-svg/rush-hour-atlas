@@ -1,28 +1,306 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rush Hour Atlas · NYC Citi Bike</title><link rel="stylesheet" href="atlas.css?v=14"></head>
-<body><main>
-<header><div><p class="eyebrow">NYC CITI BIKE &nbsp;/&nbsp; 2025 STATION ATLAS</p><h1>Rush Hour Atlas</h1></div><button id="about-open">About the study</button></header>
-<section id="map" class="view"><div class="map-layout"><div class="map-notes">
-<h2>Where does bike flow reverse?</h2><label class="month-control">Month <select id="month" aria-label="Station detail month"></select></label><small id="month-status" role="status"></small>
-<p class="finding" id="station-finding"></p><p class="intro"><span id="month-finding"></span> <a href="#year">Compare all 12 months ↓</a></p>
-<button id="midtown" type="button">Midtown example</button> <button id="cohort" aria-pressed="false">Highlight 78 stations</button>
-<div class="controls"><div class="zoom-controls" role="group" aria-label="Map zoom"><span>Zoom</span><div class="zoom-steps"><button id="zoom-out" type="button" aria-label="Zoom out">−</button><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="reset-zoom" type="button">Citywide</button></div></div><label>Map view<select id="map-mode"><option value="largest">Larger gap per station</option><option value="both">Morning vs evening</option></select></label></div>
-<div class="station-tools"><button id="choose" aria-haspopup="dialog"><span>Selected</span> <strong id="current-station"></strong> ▾</button><button id="radius" aria-pressed="false">1 km radius</button></div>
-<div class="station-summary"><p id="selection" aria-live="polite"></p><small id="mapped-period" aria-live="polite"></small><a href="#station-view">Station totals ↓</a></div></div>
-<div class="map-field"><div id="overview" class="map"><h3>Each station’s larger gap: morning or evening</h3><p class="map-subtitle"><span data-month></span> · Compare average rentals and returns in each rush hour.</p><svg id="strong" viewBox="0 0 500 360" aria-label="Largest mean rush-hour imbalance at each station"></svg></div>
-<div class="maps" hidden><div class="map"><h3>Morning <small>07–10 · <span data-month></span> weekdays</small></h3><svg id="am" viewBox="0 0 500 360" aria-label="Morning station balances"></svg></div><div class="map"><h3>Evening <small>16–19 · <span data-month></span> weekdays</small></h3><svg id="pm" viewBox="0 0 500 360" aria-label="Evening station balances"></svg></div></div>
-<div class="legend"><div class="map-filters" role="group" aria-label="Filter map stations by flow direction"><button data-flow="all" aria-pressed="true">All</button><button data-flow="rentals" aria-pressed="false"><b class="rental-key" aria-hidden="true">▲</b> More rentals</button><button data-flow="returns" aria-pressed="false"><b class="return-key" aria-hidden="true">●</b> More returns</button></div><span>□ Equal · ◎ Selected station</span><small class="gesture-hint">Scroll to zoom · Drag to move</small><small class="touch-hint">Use two fingers to zoom or move</small><small id="map-scale"></small></div></div></div></section>
-<section id="station-view" class="view"><div class="module-head"><h2 id="name"></h2><button data-picker>Change station</button></div><p class="intro"><span data-month></span> weekday averages · rentals are trips out, returns are trips in.</p><div class="stats" id="stats"></div>
-<div class="split"><article><h3>Average weekday trips</h3><p class="muted">Morning 07–10 · Evening 16–19</p><div id="volume-bars"></div></article><article><h3 id="leaders-title"></h3><p class="muted">Select a station to see its morning and evening totals.</p><div id="leaders"></div></article></div></section>
-<section id="weekdays" class="view"><div class="module-head"><div><small data-station-name></small><h2>Does the flow switch each day?</h2></div><label>Weekday <select id="day"></select></label></div><p class="intro" id="cell-reading" aria-live="polite">Select a square to read that hour. Each row is one weekday.</p><output class="callout" id="reading" aria-live="polite"></output><div class="controls">
-<label>Dates<select id="heat-span"><option value="week">Selected week</option><option value="month">Whole month</option></select></label>
-<label>Hours<select id="heat-hours"><option value="all">All 24 hours</option><option value="rush">Rush hours</option></select></label><button id="values" aria-pressed="false">Show values</button></div><div class="heat" id="heat"></div></section>
-<section id="compare" class="view"><div class="module-head"><div><small data-station-name></small><h2>How unusual was this day?</h2></div><label>Weekday <select id="compare-day"></select></label></div><div id="profile"><div class="controls"><label>Compare with<select id="profile-mode"><option value="band">A typical weekday</option><option value="pair">Another weekday</option></select></label><div id="pair-controls" hidden><label>Pattern match<select id="match-kind"><option value="near">Most similar</option><option value="far">Most different</option></select></label></div></div><p id="profile-key"></p><svg id="ridge" viewBox="0 0 744 254" role="img"></svg><div id="hour-tools"><label>Inspect hour <select id="inspect-hour"></select></label><output id="hour-detail" aria-live="polite"></output></div><p class="callout" id="profile-insight" aria-live="polite"></p></div></section>
-<section id="nearby" class="view"><h2>Do nearby stations behave alike?</h2><p class="intro">Closest first, within 1 km. Select a station to explore its neighbors.</p><p class="callout" id="near-reference"></p><div id="near"></div><button id="back-near" hidden></button></section>
-<section class="view" id="year"><div class="module-head"><div><small>January–December 2025</small><h2>Did September’s pattern last?</h2></div><label>Compare<select id="year-group"><option value="matched">September’s 78 stations</option><option value="network">All fully observed stations</option></select></label></div><label class="year-rule">A station qualifies if it switches on <select id="year-rule"><option value="all">Every weekday</option><option value="often">At least 80% of weekdays</option></select></label><p id="year-explain"></p><p id="year-current" class="year-current"></p><div class="annual-bars" id="annual-bars"></div><p class="callout" id="year-result" aria-live="polite"></p><details><summary>Exact counts and coverage</summary><div class="year-table" id="year-table"></div><p>Each month uses its own Monday–Friday calendar, including holidays. A station needs a recorded ride endpoint every weekday to qualify. A zero in either rush hour breaks the streak. September’s 78 were selected for a perfect September, so its 100% is expected. Station IDs match across months. A new ID at the same location counts separately.</p></details></section>
-<section class="view"><h2>Midtown in September</h2><p>Compare four neighboring areas on one time grid, then rotate the optional 3D view to explore their locations.</p><a href="space-time.html">Explore September’s hourly balances →</a></section>
-<dialog id="picker" aria-labelledby="picker-heading"><div class="dialog-head"><h2 id="picker-heading">Choose a station</h2><button data-close>Close</button></div><label>Street, station name or ID<input id="query" type="search" placeholder="e.g. Dyer" autocomplete="off"></label><div id="matches"></div><h3>Try an example</h3><div class="examples"><button data-case="6756.01">W 43 St &amp; 10 Ave · 22/22 reversals</button><button data-case="6492.08">9 Ave &amp; W 33 St · 21/22 reversals</button></div><label>All stations<select id="station"></select></label></dialog>
-<dialog id="about" aria-labelledby="about-heading"><div class="dialog-head"><h2 id="about-heading">About the study</h2><button data-close>Close</button></div>
-<p>Where do Citi Bike stations regularly lose bikes in one rush hour and gain them in the other? Compare stations across the weekdays of any month in 2025 to identify places worth investigating for bike and dock availability.</p>
-<h3>Why check inventory?</h3><p>Operations researchers have used dock capacity, service targets and vehicle constraints to plan rebalancing. This atlas identifies stations and times for a follow-up inventory check. <a href="https://people.orie.cornell.edu/shane/pubs/BSOvernight.pdf">Freund et al., rebalancing methods</a> · <a href="https://people.orie.cornell.edu/shane/pubs/BikesOR.pdf">Freund et al., dock allocation</a></p><h3>Reading the map</h3><p>Each mark is one station. Select a mark or search by station name. Scroll to zoom at the pointer and drag to move. On a phone, use two fingers to zoom or move the map and one to scroll the page. Use the legend to show all stations, more rentals, or more returns. Each map filters its own rush hour. Select 1 km radius beside the station name to see the straight-line distance used in the nearby table.</p><h3>Reading the signs</h3><p>Net trips = departures minus arrivals. A reversal requires opposite signs in the morning (07:00–09:59) and evening (16:00–18:59), in either order. Map averages include all weekdays in the selected month, including holidays. Reversal rates use days with at least one recorded station event. Keeping the same 2,029 full-coverage stations and omitting Labor Day raises the perfect-streak count from 78 to 148 across the remaining 21 weekdays.</p><h3>Comparing days</h3><p>The shaded band covers the middle 50% of other observed weekdays at each hour. To compare two dates, the atlas finds the most similar or most different weekday by averaging their 24 absolute hourly gaps. The lines share one zero. A highlight marks the hour with the biggest gap. Ties use the earliest date or hour.</p><h3>Data &amp; limits</h3><p id="scope"></p><p>Single-map ties use morning. A zero can mean equal activity or no rides. Each monthly map counts completed ride starts and ends, including member and casual trips. The counts describe what happened during each rush hour. Truck movements, dock inventory, unsuccessful attempts and operator plans require separate records. Citi Bike reports removing staff service and inspection trips.</p><a href="https://citibikenyc.com/system-data">Citi Bike trip histories</a> · <a href="https://github.com/dwillis/nyc-maps/blob/master/boroughs.geojson">Borough outlines</a></dialog>
-</main><script src="year-data.js"></script><script src="year.js?v=14"></script><script src="data.js"></script><script src="profiles.js?v=14"></script><script src="atlas.js?v=14"></script></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Rush Hour Atlas · New York City, 2025</title>
+    <meta
+      name="description"
+      content="Compare Citi Bike rentals and returns by station, weekday and month in New York City."
+    />
+    <link rel="icon" href="wheel.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="atlas.css" />
+    <link rel="stylesheet" href="days.css" />
+    <link rel="stylesheet" href="year.css" />
+  </head>
+  <body id="top">
+    <a class="skip" href="#map">Skip to map</a>
+    <header class="mast">
+      <div class="wrap bar">
+        <a class="brand" href="#top"><img width="42" height="38" src="wheel.svg" alt="" />Rush Hour Atlas</a>
+        <nav aria-label="Explore the atlas">
+          <a href="#map">Map</a><a href="#weekdays">Weekdays</a><a href="#compare">Hourly</a
+          ><a href="#nearby">Nearby</a><a href="#year">Full year</a>
+        </nav>
+        <div class="tools">
+          <button id="choose" aria-label="Find a station" title="Find a station" aria-haspopup="dialog">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <circle cx="8" cy="8" r="6" />
+              <path d="m12 12 6 6" /></svg
+            >Find a station
+          </button>
+          <select id="month" aria-label="Station detail month"></select>
+          <button class="info" id="about-open" aria-label="About the study" title="About the study">
+            i
+          </button>
+        </div>
+      </div>
+      <div id="month-status" role="status"></div>
+    </header>
+    <main>
+      <section class="hero" aria-labelledby="cover">
+        <div class="wrap lead">
+          <div class="lead-copy">
+            <p class="eyebrow">NYC Citi Bike <i></i> 2025 <i></i> 45.8 million trips</p>
+            <h1 id="cover">
+              What a daily total <em>can hide<img class="sky" src="midtown.svg" alt="" /></em>
+            </h1>
+            <p id="hero-story">
+              Compare the bikes riders rent and return at one station during the morning and evening rush.
+            </p>
+            <div class="lead-links">
+              <a href="#map" class="jump">Explore the map <span>↓</span></a
+              ><a href="#weekdays" id="try-days">Compare weekdays ↓</a>
+            </div>
+          </div>
+          <div class="case">
+            <div class="case-top">
+              <button data-picker title="Choose another station">
+                <svg
+                  width="17"
+                  height="19"
+                  viewBox="0 0 18 21"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path d="M9 19C8 18 2 13 2 8a7 7 0 0 1 14 0c0 5-6 10-7 11Z" />
+                  <circle cx="9" cy="8" r="2.25" /></svg
+                ><span id="current-station"></span> <span aria-hidden="true">⌄</span>
+              </button>
+              <select id="story-day" aria-label="Day in the opening chart"></select>
+            </div>
+            <div id="story-chart" aria-live="polite"></div>
+            <div class="net-key">
+              <span>Net trips = rentals − returns</span><button id="reset-case">Reset example ↺</button>
+            </div>
+            <details class="math">
+              <summary>How does the full day add up?</summary>
+              <p id="offpeak"></p>
+            </details>
+          </div>
+        </div>
+      </section>
+      <div class="wrap">
+        <section class="chapter" id="map">
+          <div class="chapter-head">
+            <div>
+              <div class="eyebrow">01 / Station map</div>
+              <h2>Where do riders rent and return bikes?</h2>
+            </div>
+            <div class="switcher" id="mode" role="group" aria-label="Map view">
+              <button data-view="am" aria-pressed="true">Morning</button
+              ><button data-view="pm" aria-pressed="false">Evening</button
+              ><button data-view="both" aria-pressed="false">Side by side</button
+              ><button data-view="largest" aria-pressed="false">Larger gap</button>
+            </div>
+          </div>
+          <div class="map-shell">
+            <div class="carto">
+              <div class="map-caption">
+                <b id="map-title"></b><button id="cohort" aria-pressed="false"></button>
+              </div>
+              <div class="map-stage" id="stage">
+                <div class="sheet" id="sheet-a">
+                  <span class="tag">07–10</span
+                  ><svg id="strong" role="group" aria-label="Map of stations"></svg>
+                </div>
+                <div class="sheet" id="sheet-b" hidden>
+                  <span class="tag">16–19</span
+                  ><svg id="pm" role="group" aria-label="Evening stations"></svg>
+                </div>
+                <div class="map-actions">
+                  <button type="button" id="center" title="Center on selected station">Recenter</button
+                  ><button id="radius" aria-pressed="false">1 km radius</button
+                  ><button id="reset-zoom">Citywide</button>
+                </div>
+                <div class="zoom">
+                  <button id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button
+                  ><button id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+                </div>
+                <div id="tooltip" hidden></div>
+              </div>
+              <div class="map-legend">
+                <div id="flow" role="group" aria-label="Filter by net direction">
+                  <button data-flow="all" aria-pressed="true">All</button
+                  ><button data-flow="returns" aria-pressed="false">
+                    <i class="symbol neg">−</i> More returns</button
+                  ><button data-flow="rentals" aria-pressed="false">
+                    <i class="symbol pos">+</i> More rentals
+                  </button>
+                </div>
+                <span class="intensity">Darker = larger net gap <b></b> 0–30+</span>
+              </div>
+              <p id="map-help" class="micro"></p>
+            </div>
+            <aside id="station-view" aria-label="Station detail">
+              <div class="station-kicker">
+                <span class="eyebrow">Selected station</span><button data-picker>Change ↗</button>
+              </div>
+              <h3 id="name"></h3>
+              <p id="mean-scope" class="micro"></p>
+              <div id="stats"></div>
+              <div id="mapped-period" class="micro" aria-live="polite"></div>
+              <div id="switch-count"></div>
+              <a class="primary inspect" id="inspect" href="#weekdays">Explore weekdays <span>↓</span></a>
+              <a id="see-near" href="#nearby">Compare nearby stations ↓</a>
+            </aside>
+          </div>
+          <div class="map-foot">
+            <div>
+              <p id="month-finding"></p>
+              <p class="micro">
+                Map context from <a href="GEOGRAPHY.md">geographic sources</a>. Station locations use
+                published ride endpoints.
+              </p>
+            </div>
+            <details id="map-extra">
+              <summary>Rental totals &amp; ranked stations</summary>
+              <div class="map-more">
+                <div>
+                  <h3>Trips per weekday</h3>
+                  <p data-station-name></p>
+                  <div id="volume-bars"></div>
+                </div>
+                <div>
+                  <h3 id="leaders-title"></h3>
+                  <p>Choose a station to see its totals.</p>
+                  <div id="leaders"></div>
+                </div>
+              </div>
+            </details>
+          </div>
+        </section>
+        <section class="chapter" id="weekdays"></section>
+        <section class="chapter" id="compare"></section>
+        <section class="chapter" id="nearby">
+          <div class="chapter-head">
+            <div>
+              <div class="eyebrow">04 / Nearby stations</div>
+              <h2>Do nearby stations follow the same pattern?</h2>
+            </div>
+            <button id="back-near" hidden></button>
+          </div>
+          <p id="near-reference" class="sub"></p>
+          <div id="near"></div>
+          <details id="id-note" hidden>
+            <summary>Why does one street name appear twice?</summary>
+            <p id="id-text" class="sub"></p>
+          </details>
+          <div class="near-note micro">
+            <span
+              >Up to five nearest stations within 1 km. AM and PM show mean net trips per calendar weekday.
+              Bars show the share of observed days with a reversal. IDs distinguish stations with the same
+              name.</span
+            ><a href="#map" id="locate">View this area on the map ↑</a>
+          </div>
+        </section>
+        <section class="chapter" id="year"></section>
+        <section class="extra">
+          <div>
+            <p class="eyebrow">Optional / September 2025</p>
+            <h2>Midtown through time</h2>
+            <p class="sub">
+              Follow 60 stations across four areas, one hour at a time. Compare the grid with a rotating 3D
+              view.
+            </p>
+          </div>
+          <a href="space-time.html" class="primary">Open the time grid ↗</a>
+        </section>
+      </div>
+    </main>
+    <footer>
+      <div class="wrap">
+        <b>Rush Hour Atlas <small>NYU Information Visualization · Fall 2026</small></b
+        ><span
+          >2025 NYC <a href="https://citibikenyc.com/system-data">Citi Bike trip histories</a> · Recorded
+          rides cannot establish dock availability or unmet demand.</span
+        ><a href="#top">Back to top ↑</a>
+      </div>
+    </footer>
+    <dialog id="picker" aria-labelledby="pick-title">
+      <div class="dialog-head">
+        <h2 id="pick-title">Find a station</h2>
+        <button data-close aria-label="Close">×</button>
+      </div>
+      <label for="query">Street, station name or ID</label>
+      <input id="query" type="search" placeholder="Try W 33 St or Dyer" autocomplete="off" />
+      <div id="matches"></div>
+      <h3 id="examples-title"></h3>
+      <div class="examples">
+        <button data-case="6492.08"></button><button data-case="6756.01"></button
+        ><button data-case="5470.12"></button>
+      </div>
+      <label for="station">All stations</label
+      ><select id="station"></select>
+    </dialog>
+    <dialog id="about" aria-labelledby="about-title">
+      <div class="dialog-head">
+        <h2 id="about-title">About the study</h2>
+        <button data-close aria-label="Close">×</button>
+      </div>
+      <p>
+        Which stations repeatedly see more rentals in one rush hour and more returns in the other? Planners
+        can use this atlas to decide where to check bike and dock availability.
+      </p>
+      <h3>Reading the numbers</h3>
+      <p>
+        Net trips equal rentals minus returns. A positive sign means more rentals. A negative sign means more
+        returns. A reversal requires opposite, nonzero signs for 07:00–09:59 and 16:00–18:59 in New York
+        time. A zero can mean equal counts or no trips in that hour.
+      </p>
+      <h3>Days and coverage</h3>
+      <p>
+        Each Monday through Friday counts, including holidays. A station is observed on a day with at least
+        one eligible start or end. Peaks on the map use all calendar weekdays in a month as the divisor. A
+        station’s reversal share uses only observed days. A network comparison requires full coverage for its
+        stated period.
+      </p>
+      <p id="scope"></p>
+      <p>
+        For each published monthly file, starts and ends are assigned to their own in-month times and station
+        IDs. Counts refer to published station IDs. Same-name IDs, including suffixes and decimal variants,
+        stay separate. They may represent different docks or different labels for one location. An ID absent
+        from a month has no estimate.
+      </p>
+      <h3>Map controls</h3>
+      <p>
+        Choose a marker or search by name. Drag to pan, use the zoom buttons or hold Shift while scrolling.
+        On touchscreens use two fingers. Numbered groups zoom into nearby points. A dark ring highlights the
+        selected station or its group. Blue minus signs mean net returns, orange plus signs net rentals. Gray
+        rings mark zero. Shading saturates at 30 net trips per peak. The larger-gap view selects each
+        station’s stronger absolute mean, choosing morning on a tie.
+      </p>
+      <h3>Limits and sources</h3>
+      <p>
+        Member and casual ride histories exclude staff service and inspection trips according to Citi Bike.
+        They do not record truck movements, failed rentals or dock supply. Rebalancing decisions also need
+        operational evidence.
+      </p>
+      <p>
+        <a href="https://citibikenyc.com/system-data">Citi Bike data</a> ·
+        <a href="https://people.orie.cornell.edu/shane/pubs/BSOvernight.pdf">Rebalancing research</a> ·
+        <a href="https://people.orie.cornell.edu/shane/pubs/BikesOR.pdf">Dock allocation</a>
+      </p>
+    </dialog>
+    <noscript>Turn on JavaScript in a current browser to explore the atlas.</noscript>
+    <script src="year-data.js"></script>
+    <script src="data.js"></script>
+    <script src="geography.js"></script>
+    <script src="year-findings.js"></script>
+    <script src="year.js"></script>
+    <script src="profiles.js"></script>
+    <script src="days.js"></script>
+    <script src="map.js"></script>
+    <script src="atlas.js"></script>
+  </body>
+</html>
