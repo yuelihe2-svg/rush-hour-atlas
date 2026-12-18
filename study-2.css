@@ -1,0 +1,66 @@
+@font-face{font-family:DM;src:url(fonts/dm-sans.woff2) format('woff2');font-weight:100 1000;font-display:swap}
+:root{--ink:#112f2b;--paper:#fafaf6;--muted:#526860;--mint:#d3eddc;--green:#086b55;--line:#cdd9d1;font:16px/1.65 DM,"Microsoft YaHei",system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body,p,h1,h2{margin:0}
+.wrap{width:min(750px,calc(100% - 36px));margin:auto}
+header{border-bottom:1px solid var(--line)}
+.row,.top,.brand,.hero{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.top{height:64px;color:var(--green);font-size:15px}
+.brand{font-weight:800;font-size:20px;letter-spacing:-.7px;color:var(--ink);gap:9px}
+main.wrap{padding:clamp(20px,4vh,48px) 0 38px}
+.hero{background:var(--ink);color:white;border-radius:12px;padding:26px 30px;margin-bottom:24px}
+.hero img{width:46%}
+.hero p{color:var(--mint);margin:6px 0 0}
+h1,h2{font-weight:720;line-height:1.36;text-wrap:pretty}
+h1{font-size:clamp(30px,4.2vw,42px)}
+h2{font-size:clamp(21px,3vw,26px)}
+p,ol{margin:10px 0 14px}
+ol{padding-left:1.55em}
+li{padding-left:5px;margin-bottom:6px}
+li::marker{color:var(--green);font-weight:750}
+.note,.footer,.small{font-size:14px;color:var(--muted)}
+.note{border-top:1px solid var(--line);padding-top:14px}
+.consent,.choice{display:flex;align-items:baseline;gap:10px;cursor:pointer}
+.consent{margin:16px 0}
+input{width:18px;height:18px;accent-color:var(--green);flex-shrink:0;align-self:flex-start;margin:4px 0 0}
+button,textarea,select{font:inherit;color:inherit;border:1px solid #95aba1;border-radius:8px;padding:10px 14px;max-width:100%;background:white}
+button{cursor:pointer;font-weight:650}
+button:disabled{opacity:.5;cursor:default}
+.primary{background:var(--green);color:white;border-color:var(--green);padding-inline:22px}
+.primary:enabled:hover{background:var(--ink)}
+.link{border:none;background:transparent;color:var(--green);padding:6px 0;text-decoration:underline;text-underline-offset:4px;font-size:15px}
+:focus-visible{outline:3px solid #8b62c2;outline-offset:3px}
+h2[tabindex]:focus{outline:none}
+.route{display:flex;gap:0;align-items:center}
+.stop{display:flex;align-items:center;color:var(--muted);font-weight:650;font-size:14px}
+.stop+.stop:before{content:"";width:clamp(10px,5vw,56px);height:3px;background:var(--line)}
+.stop b{width:29px;height:29px;border-radius:50%;border:1px solid #9eb5a9;display:grid;place-content:center}
+.stop.done b,.stop.done:before,.stop.active:before{background:var(--mint);color:var(--green)}
+.stop.active b{background:var(--green);border-color:var(--green);color:white}
+#stage{margin:24px 0;padding:clamp(18px,3.7vw,32px);background:white;border:1px solid var(--line);border-radius:12px}
+#stage>p:last-child{margin-bottom:0}
+.kicker{color:var(--green);font-size:15px;font-weight:700;margin:0 0 10px}
+.prompt{font-size:clamp(19px,2.5vw,23px);line-height:1.65;font-weight:600;margin-bottom:20px}
+form{margin-top:14px}
+textarea{display:block;width:100%;line-height:1.45;min-height:88px;resize:vertical;margin-top:5px}
+fieldset{border:0;margin:18px 0;padding:0;min-width:0}
+legend{font-weight:650;padding:0;margin-bottom:8px}
+.options{display:flex;flex-wrap:wrap;gap:10px}
+.choice{border:1px solid var(--line);border-radius:8px;padding:9px 13px;gap:7px}
+.choice:has(:checked){background:#e6f6ed;border-color:var(--green)}
+label.block{display:block;margin:12px 0 18px;font-weight:600}
+label.block select{display:block;width:100%;margin-top:5px}
+select,textarea{font-weight:400}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.footer{flex-wrap:wrap}
+.footer button{color:var(--muted);font-weight:500;font-size:14px}
+#msg{color:var(--green);display:block;margin-top:12px}
+#backup{font:14px/1.4 monospace}
+@media(max-width:600px){
+  .top{font-size:13px;height:54px}.brand{font-size:17px;gap:5px}.brand img{width:27px}
+  .hero{padding:17px}.hero img{width:33%}.hero p{font-size:13px}
+  .row{flex-wrap:wrap;gap:8px}.stop b{width:24px;height:24px}.stop+.stop:before{width:10px}
+  .options{gap:6px}.choice{padding:7px 9px;font-size:15px}
+  #stage{margin:16px 0}.link{font-size:14px}
+}

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>第二轮体验 · Rush Hour Atlas</title>
+  <link rel="icon" href="wheel.svg">
+  <link rel="stylesheet" href="study-2.css">
+  <script src="study-2.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div class="brand"><img width="36" height="28" alt="" src="wheel.svg">Rush Hour Atlas</div>
+    <span>第二轮体验</span>
+  </div>
+</header>
+<main class="wrap">
+  <noscript>请启用 JavaScript 后重新打开本页。</noscript>
+  <section id="intro">
+    <div class="hero">
+      <div><h1>再骑一程</h1><p>5 道任务　约 8–12 分钟</p></div>
+      <img src="midtown.svg" alt="">
+    </div>
+    <h2>谢谢你回来试用新版地图</h2>
+    <p>我们想知道，哪些信息容易看懂，哪些地方还会让人犹豫。前三题和上次相同，后两题请你试试跨月比较。</p>
+    <ol>
+      <li>请用电脑独立完成。地图会在另一个标签页打开，保留本页答题。</li>
+      <li>即使记得答案，也请在新版地图中重新查找。可以用中文或英文回答。</li>
+      <li>从显示题目到确认回答会计时，包含输入时间。无需赶时间，找不到可以跳过。</li>
+    </ol>
+    <p class="note">参与自愿，随时可以退出。请勿填写个人信息。回答只暂存在当前标签页，不会自动提交。结束后请下载或复制回答，私发给邀请人。</p>
+    <label class="consent"><input id="consent" type="checkbox" autocomplete="off">我参加过第一轮，自愿再次参与，并同意在课程报告中汇总结果、匿名引用反馈。</label>
+    <button class="primary" id="begin" disabled>开始体验并打开地图 ↗</button>
+  </section>
+  <div id="workspace" hidden>
+    <div class="row">
+      <div class="route" id="route" aria-label="任务进度"></div>
+      <button id="atlas" class="link">切换到地图 ↗</button>
+    </div>
+    <section id="stage" aria-live="polite"></section>
+    <div class="row footer">
+      <span id="storage">回答仅保留在当前标签页</span>
+      <button class="link" id="clear">退出并清除回答</button>
+    </div>
+  </div>
+</main>
+</body>
+</html>
